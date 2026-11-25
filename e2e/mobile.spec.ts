@@ -16,7 +16,7 @@ import { E2E_BASE_URL, E2E_STORAGE_STATE } from "./server";
  * that went missing. Those only show up as measured boxes in a laid-out page.
  *
  * `isMobile` makes Chromium honour the viewport meta tag and use overlay
- * scrollbars, as a phone does; `hasTouch` is what lets the menu be tapped.
+ * scrollbars, as a phone does; `hasTouch` is what lets the account menu be tapped.
  */
 
 test.use({ viewport: { width: 375, height: 667 }, isMobile: true, hasTouch: true });
@@ -127,41 +127,52 @@ function widths(page: Page): Promise<{ scrollWidth: number; clientWidth: number 
   }));
 }
 
-test("collapses the navigation behind a Menu button that Escape closes", async ({ page }) => {
+test("docks the primary navigation to the bottom of the screen as a tab bar", async ({ page }) => {
+  // Shelf Life (SPEC.md §3.4): on a phone the three destinations are always on
+  // screen, at the bottom where a thumb is, with nothing to open first.
   await page.goto("/recipes");
 
   const nav = page.getByRole("navigation", { name: "Primary" });
-  const menu = nav.getByRole("button", { name: "Menu" });
-  // `includeHidden`, so "hidden" is asserted of links that exist — a nav that
-  // stopped rendering them at all would otherwise pass as collapsed.
-  const link = (name: string) => nav.getByRole("link", { name, includeHidden: true });
+  await expect(nav.getByRole("button")).toHaveCount(0);
+  for (const name of NAV_LABELS) await expect(nav.getByRole("link", { name })).toBeVisible();
+  await expect(nav.getByRole("link", { name: "Recipes" })).toHaveAttribute("aria-current", "page");
 
-  await expect(menu).toBeVisible();
-  await expect(menu).toHaveAttribute("aria-expanded", "false");
-  for (const name of NAV_LABELS) {
-    await expect(link(name)).toHaveCount(1);
-    await expect(link(name)).toBeHidden();
-  }
+  const box = await nav.boundingBox();
+  const viewport = page.viewportSize();
+  expect(box, "the tab bar was not laid out").not.toBeNull();
+  expect(viewport).not.toBeNull();
+  if (box === null || viewport === null) return;
 
-  await menu.tap();
+  // Flush with the bottom edge and the full width of the screen…
+  expect(box.x).toBe(0);
+  expect(box.width).toBe(viewport.width);
+  expect(box.y + box.height).toBeCloseTo(viewport.height, 0);
 
-  await expect(menu).toHaveAttribute("aria-expanded", "true");
-  for (const name of NAV_LABELS) await expect(link(name)).toBeVisible();
-
-  await page.keyboard.press("Escape");
-
-  await expect(menu).toHaveAttribute("aria-expanded", "false");
-  for (const name of NAV_LABELS) await expect(link(name)).toBeHidden();
-  // Back where it came from, so the next Tab does not restart at the top.
-  await expect(menu).toBeFocused();
+  // …and still there after scrolling, which is what `fixed` is for.
+  await page.mouse.wheel(0, 2000);
+  const scrolled = await nav.boundingBox();
+  expect(scrolled?.y).toBeCloseTo(box.y, 0);
 });
 
-test("keeps what the header disclosures reveal tap-sized", async ({ page }) => {
-  await page.goto("/recipes");
+test("never leaves the end of a page underneath the tab bar", async ({ page }) => {
+  // The bar is out of the flow, so `<main>` pads its own bottom
+  // (`SIGNED_IN_MAIN` in shell.tsx). Without that the last control on a page —
+  // here the recipe page's Delete button — would be covered and untappable.
+  await page.goto(`/recipes/${recipeId}`);
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
 
-  await page.getByRole("button", { name: "Menu" }).tap();
-  expect(await undersizedTargets(page), "with the navigation open").toEqual([]);
-  await page.keyboard.press("Escape");
+  const nav = await page.getByRole("navigation", { name: "Primary" }).boundingBox();
+  const last = await page.getByRole("main").getByRole("button").last().boundingBox();
+  expect(nav).not.toBeNull();
+  expect(last).not.toBeNull();
+  if (nav === null || last === null) return;
+
+  expect(last.y + last.height).toBeLessThanOrEqual(nav.y);
+});
+
+test("keeps the tab bar and the account menu tap-sized", async ({ page }) => {
+  await page.goto("/recipes");
+  expect(await undersizedTargets(page), "with the tab bar showing").toEqual([]);
 
   await page.getByRole("button", { name: "Account" }).tap();
   await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();

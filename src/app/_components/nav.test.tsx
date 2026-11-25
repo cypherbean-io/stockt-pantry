@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import { isCurrent, NAV_ITEMS, NAV_PANEL_ID, NavBar } from "./nav";
+import { isCurrent, NAV_ITEMS, NavBar } from "./nav";
 
 /**
  * The primary navigation of SPEC.md §3.3.
@@ -90,33 +90,43 @@ describe("the navigation", () => {
     );
   });
 
-  it("keeps the links reachable at sm and above without opening anything", () => {
-    // The disclosure is a phone affordance. Rendering the list behind `hidden`
-    // with no `sm:` escape would hide the whole nav on a desktop until someone
-    // clicked a button that is not there.
+  it("has nothing to open, because the links are never hidden", () => {
+    // Shelf Life (SPEC.md §3.4) replaces the phone disclosure with a tab bar.
+    // A leftover `hidden` or `aria-expanded` would put the links back behind
+    // a button that no longer exists.
     const markup = renderToStaticMarkup(<NavBar pathname="/recipes" />);
-    const panel = new RegExp(`id="${NAV_PANEL_ID}"[^>]*class="([^"]*)"`).exec(markup)?.[1] ?? "";
 
-    expect(panel).toContain("hidden");
-    expect(panel).toContain("sm:flex");
+    expect(markup).not.toContain("<button");
+    expect(markup).not.toContain("aria-expanded");
+    expect(markup).not.toMatch(/class="(?:[^"]* )?hidden(?: [^"]*)?"/);
   });
 
-  it("collapses behind a button that is only there when the links are not", () => {
-    // SPEC.md §3.3: below `sm` the nav collapses behind a disclosure. The
-    // button carries `sm:hidden` so that at desktop widths there is no
-    // `aria-expanded="false"` contradicting a list that is plainly visible.
+  it("docks to the bottom of a phone screen and sits in the header from sm up", () => {
+    // One <nav>, positioned by breakpoint, rather than a second copy for
+    // phones: two "Primary" landmarks would be one too many in a landmark list.
     const markup = renderToStaticMarkup(<NavBar pathname="/recipes" />);
-    const trigger = /<button[^>]*>/.exec(markup)?.[0] ?? "";
+    const nav = /<nav[^>]*class="([^"]*)"/.exec(markup)?.[1] ?? "";
 
-    expect(trigger).toContain('aria-expanded="false"');
-    expect(trigger).toContain(`aria-controls="${NAV_PANEL_ID}"`);
-    expect(trigger).toContain("sm:hidden");
+    expect(nav).toContain("max-sm:fixed");
+    expect(nav).toContain("max-sm:bottom-0");
+    expect(nav).toContain("max-sm:inset-x-0");
   });
 
-  it("does not submit the form it might one day sit inside", () => {
-    // HTML defaults a typeless <button> to submit. The shell wraps every page,
-    // including the ones that are a single form.
-    expect(renderToStaticMarkup(<NavBar pathname="/recipes" />)).toContain('type="button"');
+  it("keeps the tab bar clear of the phone's home indicator", () => {
+    const nav = /<nav[^>]*class="([^"]*)"/.exec(renderToStaticMarkup(<NavBar pathname="/" />))?.[1];
+
+    expect(nav).toContain("max-sm:pb-safe");
+  });
+
+  it("labels every tab in words, with its icon kept out of the accessible name", () => {
+    const markup = renderToStaticMarkup(<NavBar pathname="/recipes" />);
+    const links = [...markup.matchAll(/<a\b[^>]*>([\s\S]*?)<\/a>/g)].map((match) => match[1] ?? "");
+
+    expect(links).toHaveLength(NAV_ITEMS.length);
+    links.forEach((inner, index) => {
+      expect(inner).toContain(NAV_ITEMS[index]?.label);
+      expect(inner).toMatch(/<svg[^>]*aria-hidden="true"/);
+    });
   });
 
   it("gives every link a thumb-sized target", () => {

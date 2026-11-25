@@ -3,6 +3,7 @@ import { listRecipesWithLines } from "@/db/queries/recipes";
 import { requireScope } from "@/lib/auth/session";
 import { toPantry, toRecipe } from "@/lib/matching/from-storage";
 import { matchRecipe } from "@/lib/matching/match";
+import { shelfFor } from "@/lib/matching/shelf";
 
 import { RecipeListScreen } from "./recipe-list-screen";
 
@@ -31,5 +32,9 @@ export default async function RecipesPage() {
     result: matchRecipe(toRecipe(row, row.lines), pantry),
   }));
 
-  return <RecipeListScreen entries={entries} pantryIsEmpty={pantryRows.length === 0} />;
+  // The shelf is drawn from what was just matched, not from a query of its
+  // own: the same pantry, the same results (SPEC.md §3.3).
+  const shelf = shelfFor(pantry, entries.map((entry) => entry.result));
+
+  return <RecipeListScreen entries={entries} shelf={shelf} pantryCount={pantryRows.length} />;
 }

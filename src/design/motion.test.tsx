@@ -5,7 +5,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import { AccountPanel } from "@/app/_components/account-menu";
-import { NAV_PANEL_ID, NavBar } from "@/app/_components/nav";
 import { FieldError, FormMessage } from "@/app/_components/ui/field";
 
 import { classCandidates, compileCandidates, selectorPattern } from "./utilities";
@@ -95,50 +94,6 @@ describe("an inline form message", () => {
     // An `animation` naming keyframes that were never emitted is silently no
     // animation at all.
     expect(await compileCandidates(["motion-safe:animate-fade-in"])).toMatch(/@keyframes fade-in\s*\{/);
-  });
-});
-
-describe("the navigation disclosure", () => {
-  // Static markup renders it shut, which is the state a collapse ends in.
-  const panelClasses = (() => {
-    const markup = renderToStaticMarkup(<NavBar pathname="/recipes" />);
-    const panel = new RegExp(`<ul id="${NAV_PANEL_ID}" class="([^"]*)"`).exec(markup)?.[1];
-    if (panel === undefined) throw new Error("the navigation panel was not rendered");
-    return panel.split(/\s+/);
-  })();
-
-  it("transitions its opacity, position and display as it opens and closes", async () => {
-    // `display` is the one that makes collapse visible: without
-    // `allow-discrete` the panel is `display: none` on the first frame and
-    // the opacity transition has nothing left to draw.
-    const css = await compileCandidates(panelClasses);
-    const properties = /transition-property:\s*([^;]+);/.exec(css)?.[1]?.split(/\s*,\s*/) ?? [];
-
-    expect(properties).toEqual(expect.arrayContaining(["opacity", "translate", "display"]));
-    expect(css).toMatch(/transition-behavior:\s*allow-discrete/);
-  });
-
-  it("starts an expand from transparent, so opening is animated too", () => {
-    // `@starting-style` is what gives a transition out of `display: none` a
-    // first frame to start from.
-    expect(panelClasses).toContain("max-sm:starting:opacity-0");
-  });
-
-  it("collapses towards transparent", () => {
-    expect(panelClasses).toContain("hidden");
-    expect(panelClasses).toContain("opacity-0");
-  });
-
-  it("keeps the desktop row opaque, where there is nothing to collapse", () => {
-    // At `sm` the panel *is* the nav bar and the disclosure state is moot. The
-    // collapsed opacity must not reach it, or the closed state is invisible.
-    expect(panelClasses).toContain("sm:opacity-100");
-  });
-
-  it("does not move for a reader who asked for less motion", async () => {
-    for (const candidate of panelClasses.filter((name) => name.includes("transition"))) {
-      expect(await onlyRunsWithMotionAllowed(candidate), candidate).toBe(true);
-    }
   });
 });
 

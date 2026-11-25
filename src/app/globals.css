@@ -83,8 +83,8 @@
    */
   color-scheme: light;
 
-  --surface:        oklch(99% 0.002 260);
-  --surface-raised: oklch(100% 0 0);
+  --surface:        oklch(96.5% 0.016 85);
+  --surface-raised: oklch(99.2% 0.006 85);
   /*
    * Two borders, because WCAG 2.2 SC 1.4.11 applies to one of them and not the
    * other. `--border` is a decorative rule — a table divider, a card edge —
@@ -96,13 +96,13 @@
    * than a single compromise colour that is too heavy for dividers and too
    * faint for inputs. Form fields take `border-strong`.
    */
-  --border:         oklch(90% 0.005 260);
-  --border-strong:  oklch(62% 0.015 260);
-  --ink:            oklch(24% 0.010 260);
-  --ink-muted:      oklch(46% 0.012 260);
-  --accent:         oklch(52% 0.16 258);
-  --accent-ink:     oklch(99% 0 0);
-  --focus:          oklch(58% 0.19 258);
+  --border:         oklch(88% 0.025 78);
+  --border-strong:  oklch(58% 0.040 62);
+  --ink:            oklch(25% 0.030 52);
+  --ink-muted:      oklch(45% 0.040 58);
+  --accent:         oklch(50% 0.130 50);
+  --accent-ink:     oklch(99.2% 0.006 85);
+  --focus:          oklch(52% 0.120 250);
 
   /*
    * One pair per match status (SPEC.md §3.5): the chip's fill, and the ink that
@@ -114,16 +114,30 @@
    * "go and buy something", and the glyph carries the difference. It is a
    * separate token so the contrast test covers it independently.
    */
-  --status-ok:          oklch(91% 0.080 150);
-  --status-ok-ink:      oklch(36% 0.080 150);
-  --status-warn:        oklch(91% 0.060 80);
-  --status-warn-ink:    oklch(36% 0.060 80);
-  --status-mixed:       oklch(91% 0.040 55);
-  --status-mixed-ink:   oklch(36% 0.080 55);
-  --status-gap:         oklch(91% 0.035 25);
-  --status-gap-ink:     oklch(36% 0.130 25);
-  --status-unknown:     oklch(91% 0.040 300);
-  --status-unknown-ink: oklch(36% 0.140 300);
+  --status-ok:          oklch(92% 0.040 238);
+  --status-ok-ink:      oklch(42% 0.085 245);
+  --status-warn:        oklch(92% 0.070 80);
+  --status-warn-ink:    oklch(42% 0.090 65);
+  --status-mixed:       oklch(92% 0.045 55);
+  --status-mixed-ink:   oklch(40% 0.100 48);
+  --status-gap:         oklch(92% 0.035 28);
+  --status-gap-ink:     oklch(42% 0.140 30);
+  --status-unknown:     oklch(92% 0.040 300);
+  --status-unknown-ink: oklch(42% 0.140 300);
+
+  /*
+   * The shelf (Shelf Life, SPEC.md §3.2): the plank, the glass of a jar and
+   * what is in it, and the paper tape a jar is labelled with. Painted only by
+   * `ui/shelf.tsx`. `--jar` is the outline an *empty* jar is drawn with, which
+   * is how the shelf says "a recipe needs this and you have none" — so it is
+   * held to 3:1, like `--border-strong`, not left decorative like `--border`.
+   */
+  --shelf:          oklch(72% 0.075 70);
+  --shelf-edge:     oklch(58% 0.075 60);
+  --jar:            oklch(56% 0.045 65);
+  --jar-fill:       oklch(60% 0.100 68);
+  --label:          oklch(99.2% 0.006 85);
+  --label-ink:      oklch(25% 0.030 52);
 }
 
 /* Follow the OS, unless the user has pinned light. */
@@ -131,26 +145,33 @@
   :root:not([data-theme="light"]) {
     color-scheme: dark;
 
-    --surface:        oklch(17% 0.012 260);
-    --surface-raised: oklch(21% 0.014 260);
-    --border:         oklch(32% 0.016 260);
-    --border-strong:  oklch(56% 0.018 260);
-    --ink:            oklch(95% 0.006 260);
-    --ink-muted:      oklch(74% 0.012 260);
-    --accent:         oklch(70% 0.14 258);
-    --accent-ink:     oklch(17% 0.03 258);
-    --focus:          oklch(76% 0.11 258);
+    --surface:        oklch(21.5% 0.026 52);
+    --surface-raised: oklch(27.3% 0.029 50);
+    --border:         oklch(36.1% 0.040 55);
+    --border-strong:  oklch(60% 0.050 62);
+    --ink:            oklch(94.3% 0.021 79);
+    --ink-muted:      oklch(79.1% 0.045 73);
+    --accent:         oklch(78% 0.144 69);
+    --accent-ink:     oklch(21.5% 0.026 52);
+    --focus:          oklch(83% 0.090 239);
 
-    --status-ok:          oklch(30% 0.060 150);
-    --status-ok-ink:      oklch(86% 0.120 150);
-    --status-warn:        oklch(30% 0.050 80);
-    --status-warn-ink:    oklch(86% 0.100 80);
-    --status-mixed:       oklch(30% 0.055 55);
-    --status-mixed-ink:   oklch(86% 0.075 55);
-    --status-gap:         oklch(30% 0.080 25);
-    --status-gap-ink:     oklch(86% 0.070 25);
-    --status-unknown:     oklch(30% 0.090 300);
-    --status-unknown-ink: oklch(86% 0.070 300);
+    --status-ok:          oklch(31% 0.050 240);
+    --status-ok-ink:      oklch(85% 0.080 239);
+    --status-warn:        oklch(32% 0.060 70);
+    --status-warn-ink:    oklch(85% 0.120 75);
+    --status-mixed:       oklch(31% 0.055 48);
+    --status-mixed-ink:   oklch(85% 0.080 50);
+    --status-gap:         oklch(31% 0.075 28);
+    --status-gap-ink:     oklch(85% 0.070 30);
+    --status-unknown:     oklch(31% 0.075 300);
+    --status-unknown-ink: oklch(85% 0.070 299);
+
+    --shelf:          oklch(46.6% 0.077 57);
+    --shelf-edge:     oklch(33% 0.053 57);
+    --jar:            oklch(62% 0.035 70);
+    --jar-fill:       oklch(91.9% 0.026 82);
+    --label:          oklch(94.3% 0.021 79);
+    --label-ink:      oklch(21.5% 0.026 52);
   }
 }
 
@@ -158,26 +179,33 @@
 [data-theme="dark"] {
   color-scheme: dark;
 
-  --surface:        oklch(17% 0.012 260);
-  --surface-raised: oklch(21% 0.014 260);
-  --border:         oklch(32% 0.016 260);
-  --border-strong:  oklch(56% 0.018 260);
-  --ink:            oklch(95% 0.006 260);
-  --ink-muted:      oklch(74% 0.012 260);
-  --accent:         oklch(70% 0.14 258);
-  --accent-ink:     oklch(17% 0.03 258);
-  --focus:          oklch(76% 0.11 258);
+  --surface:        oklch(21.5% 0.026 52);
+  --surface-raised: oklch(27.3% 0.029 50);
+  --border:         oklch(36.1% 0.040 55);
+  --border-strong:  oklch(60% 0.050 62);
+  --ink:            oklch(94.3% 0.021 79);
+  --ink-muted:      oklch(79.1% 0.045 73);
+  --accent:         oklch(78% 0.144 69);
+  --accent-ink:     oklch(21.5% 0.026 52);
+  --focus:          oklch(83% 0.090 239);
 
-  --status-ok:          oklch(30% 0.060 150);
-  --status-ok-ink:      oklch(86% 0.120 150);
-  --status-warn:        oklch(30% 0.050 80);
-  --status-warn-ink:    oklch(86% 0.100 80);
-  --status-mixed:       oklch(30% 0.055 55);
-  --status-mixed-ink:   oklch(86% 0.075 55);
-  --status-gap:         oklch(30% 0.080 25);
-  --status-gap-ink:     oklch(86% 0.070 25);
-  --status-unknown:     oklch(30% 0.090 300);
-  --status-unknown-ink: oklch(86% 0.070 300);
+  --status-ok:          oklch(31% 0.050 240);
+  --status-ok-ink:      oklch(85% 0.080 239);
+  --status-warn:        oklch(32% 0.060 70);
+  --status-warn-ink:    oklch(85% 0.120 75);
+  --status-mixed:       oklch(31% 0.055 48);
+  --status-mixed-ink:   oklch(85% 0.080 50);
+  --status-gap:         oklch(31% 0.075 28);
+  --status-gap-ink:     oklch(85% 0.070 30);
+  --status-unknown:     oklch(31% 0.075 300);
+  --status-unknown-ink: oklch(85% 0.070 299);
+
+  --shelf:          oklch(46.6% 0.077 57);
+  --shelf-edge:     oklch(33% 0.053 57);
+  --jar:            oklch(62% 0.035 70);
+  --jar-fill:       oklch(91.9% 0.026 82);
+  --label:          oklch(94.3% 0.021 79);
+  --label-ink:      oklch(21.5% 0.026 52);
 }
 
 /*
@@ -214,25 +242,37 @@
   --color-status-unknown:      var(--status-unknown);
   --color-status-unknown-ink:  var(--status-unknown-ink);
 
+  --color-shelf:      var(--shelf);
+  --color-shelf-edge: var(--shelf-edge);
+  --color-jar:        var(--jar);
+  --color-jar-fill:   var(--jar-fill);
+  --color-label:      var(--label);
+  --color-label-ink:  var(--label-ink);
+
   /*
-   * Type. The system stack downloads nothing, makes no third-party request
-   * ever, and has no FOUT and no layout shift (SPEC.md §3.2). The cost is that
-   * the app is not pixel-identical between macOS and Linux, which for a
-   * self-hosted household tool is nothing. `--font-mono` is for text meant to
-   * be copied verbatim rather than read as prose — the shopping-list block and
-   * its non-secure-context clipboard fallback (SPEC.md §3.8).
+   * Type (Shelf Life, SPEC.md §3.1). Bricolage Grotesque for everything that
+   * is read, DM Mono for labels, eyebrows and text meant to be copied verbatim
+   * — the jar labels, section eyebrows, the shopping-list block and its
+   * non-secure-context clipboard fallback (spec 0002 §3.8).
+   *
+   * Both are vendored: `src/app/fonts.ts` loads them with `next/font/local`,
+   * which sets `--font-display` / `--font-label` on <html>. Each variable
+   * already carries the metric-matched fallback `next/font` generates, so the
+   * swap does not shift the layout; the system stacks after it cover a build
+   * where the variable is somehow absent. No third-party request either way —
+   * `e2e/fixtures.ts` fails the run on one.
    */
-  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
-               "Helvetica Neue", Arial, sans-serif;
-  --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas,
+  --font-sans: var(--font-display), ui-sans-serif, system-ui, -apple-system, "Segoe UI",
+               Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: var(--font-label), ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas,
                "Liberation Mono", monospace;
 
   /*
    * Radius, named by what it wraps rather than by size, so "make the cards
    * rounder" is one edit here and not a search for `rounded-lg`.
    */
-  --radius-control: 0.5rem;
-  --radius-card:    0.75rem;
+  --radius-control: 0.625rem;
+  --radius-card:    0.875rem;
 
   /*
    * The one spacing token with a meaning attached: 44 CSS px is the minimum
@@ -263,16 +303,12 @@
 }
 
 /*
- * What a disclosure panel transitions as it expands and collapses. `display`
- * is in the list so that, with `transition-discrete`, the panel stays laid out
- * until it has faded rather than vanishing on the first frame. A named utility
- * rather than `transition-[opacity,translate,display]`, because arbitrary
- * values are where `utilities.test.tsx` looks for hardcoded colours, and the
- * name says what it is for. Timing follows Tailwind's own `transition-*`
- * defaults (150ms), so `duration-*` / `ease-*` still apply.
+ * Room for the home indicator under the phone tab bar (`nav.tsx`). A named
+ * utility rather than `pb-[env(...)]`: arbitrary values are where
+ * `utilities.test.tsx` looks for hardcoded colours, and the name says what it
+ * is for. Needs `viewport-fit=cover` to
+ * report anything but 0, which `layout.tsx` sets.
  */
-@utility transition-disclosure {
-  transition-property: opacity, translate, display;
-  transition-timing-function: var(--tw-ease, var(--default-transition-timing-function));
-  transition-duration: var(--tw-duration, var(--default-transition-duration));
+@utility pb-safe {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
 }

@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import { Header } from "./shell";
+import { Header, SIGNED_IN_MAIN } from "./shell";
 
 /**
  * The persistent app shell of SPEC.md §3.3.
@@ -73,6 +73,19 @@ describe("the header", () => {
 
   it("carries the theme control on every page, not only where it was needed", () => {
     expect(header()).toMatch(/aria-label="[^"]*Theme[^"]*"/i);
+  });
+});
+
+describe("the signed-in page body", () => {
+  it("leaves room at the bottom of a phone screen for the docked tab bar", () => {
+    // The tab bar is `fixed` below `sm` (SPEC.md §3.4), so it takes no space
+    // in the flow. Without matching padding the last row of every page — a
+    // Save button, the Copy button — would sit underneath it.
+    expect(SIGNED_IN_MAIN).toMatch(/(?:^| )max-sm:pb-24(?: |$)/);
+  });
+
+  it("does not add that room on wider screens, where the bar is in the header", () => {
+    expect(SIGNED_IN_MAIN).not.toMatch(/(?:^| )pb-24(?: |$)/);
   });
 });
 

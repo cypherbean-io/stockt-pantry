@@ -1,6 +1,8 @@
 import { listIngredients } from "@/db/queries/ingredients";
 import { listPantryWithIngredients } from "@/db/queries/pantry";
 import { requireScope } from "@/lib/auth/session";
+import { toPantry } from "@/lib/matching/from-storage";
+import { shelfFor } from "@/lib/matching/shelf";
 
 import { PantryScreen } from "./pantry-screen";
 
@@ -30,6 +32,9 @@ export default async function PantryPage() {
         unitId: item.unitId,
         densityGPerMl: ingredient.densityGPerMl,
       }))}
+      // No recipes are matched here, so the shelf is stocked jars only, in
+      // name order — the list underneath says the rest.
+      shelf={shelfFor(toPantry(stocked), [], 6)}
       catalog={catalog.map(({ id, name }) => ({ id, name }))}
     />
   );

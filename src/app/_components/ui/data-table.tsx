@@ -54,7 +54,7 @@ export function DataTable<Row>({
           <thead className="border-b border-border">
             <tr>
               {[...(rowHeader === undefined ? [] : [rowHeader]), ...columns].map(({ header }) => (
-                <th key={header} scope="col" className="px-4 py-2.5 text-sm font-medium text-ink-muted">
+                <th key={header} scope="col" className="px-4 py-2.5 font-mono text-xs font-medium uppercase tracking-wider text-ink-muted">
                   {header}
                 </th>
               ))}

@@ -107,8 +107,8 @@ async function openList(page: Page): Promise<void> {
   await page.goto("/recipes");
   await expect(
     page
-      .getByRole("table", { name: "Ready to cook", exact: true })
-      .getByRole("rowheader", { name: mine.ready, exact: true }),
+      .getByRole("list", { name: "Ready to cook", exact: true })
+      .getByRole("link", { name: mine.ready, exact: true }),
   ).toBeVisible();
 }
 
@@ -129,10 +129,12 @@ for (const { heading, key } of BUCKETS) {
     await openList(page);
 
     for (const other of BUCKETS) {
-      const table = page.getByRole("table", { name: other.heading, exact: true });
-      const row = table.getByRole("rowheader", { name: mine[key], exact: true });
+      // Each bucket is a list of recipe cards (Shelf Life, SPEC.md §3.5),
+      // named after its heading; a recipe's card is entered by its name.
+      const group = page.getByRole("list", { name: other.heading, exact: true });
+      const card = group.getByRole("link", { name: mine[key], exact: true });
 
-      await expect(row).toHaveCount(other.key === key ? 1 : 0);
+      await expect(card).toHaveCount(other.key === key ? 1 : 0);
     }
   });
 
@@ -140,8 +142,8 @@ for (const { heading, key } of BUCKETS) {
     await openList(page);
 
     const group = page.getByRole("region", { name: new RegExp(`^${heading}\\b`) });
-    const table = group.getByRole("table", { name: heading, exact: true });
-    const rows = await table.getByRole("rowheader").count();
+    const cards = group.getByRole("list", { name: heading, exact: true });
+    const rows = await cards.getByRole("listitem").count();
 
     await expect(group.getByRole("heading", { level: 2 })).toHaveText(
       `${heading} ${rows} ${rows === 1 ? "recipe" : "recipes"}`,
