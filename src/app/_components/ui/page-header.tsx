@@ -23,7 +23,7 @@ export function PageHeader({
     // the default h3 in `CardHeader` correct.
     <header className="mb-6 flex flex-wrap items-start justify-between gap-3">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-ink">{title}</h1>
+        <h1 className="text-3xl/tight font-extrabold tracking-tight text-ink sm:text-4xl/tight">{title}</h1>
         {description !== undefined && (
           <p className="mt-1 max-w-prose text-ink-muted">{description}</p>
         )}

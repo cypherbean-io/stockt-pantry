@@ -5,7 +5,7 @@ import type { ReactElement } from "react";
  *
  * No icon package: `lucide-react` and friends ship a thousand glyphs so that
  * nine can be used, and SPEC.md §3.10 already refused that trade once for
- * `shadcn/ui`. These are the nine-ish the app actually draws, and the list only
+ * `shadcn/ui`. These are the dozen the app actually draws, and the list only
  * grows when a screen needs one.
  *
  * Three decisions are shared by all of them, in `GRID`:
@@ -100,11 +100,33 @@ export function PlusIcon({ className }: IconProps): ReactElement {
   );
 }
 
-/** The navigation disclosure below `sm` (SPEC.md §3.3). */
-export function MenuIcon({ className }: IconProps): ReactElement {
+/** Navigation: Recipes. A cookbook, open at its spine. */
+export function BookIcon({ className }: IconProps): ReactElement {
   return (
     <svg {...GRID} className={className}>
-      <path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11" />
+      <path d="M3 3.5A1.5 1.5 0 0 1 4.5 2H13v10H4.5A1.5 1.5 0 0 0 3 13.5Z" />
+      <path d="M3 13.5A1.5 1.5 0 0 0 4.5 15H13v-3" />
+    </svg>
+  );
+}
+
+/** Navigation: Pantry. The same jar the shelf draws, lid and all. */
+export function JarIcon({ className }: IconProps): ReactElement {
+  return (
+    <svg {...GRID} className={className}>
+      <path d="M5 1.75h6v2.5H5z" />
+      <path d="M4.25 4.25h7.5A1.25 1.25 0 0 1 13 5.5v7.25a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 3 12.75V5.5a1.25 1.25 0 0 1 1.25-1.25Z" />
+      <path d="M5.5 8.5h5" />
+    </svg>
+  );
+}
+
+/** Navigation: Household. */
+export function HouseIcon({ className }: IconProps): ReactElement {
+  return (
+    <svg {...GRID} className={className}>
+      <path d="M2.5 7 8 2.5 13.5 7v6.5h-11Z" />
+      <path d="M6.5 13.5V10h3v3.5" />
     </svg>
   );
 }

@@ -42,7 +42,7 @@ const TONE: Record<StatusTone, string> = {
   unknown: "bg-status-unknown text-status-unknown-ink",
 };
 
-const BADGE = "inline-flex items-center gap-1.5 rounded-control px-2.5 py-1 text-sm font-medium";
+const BADGE = "inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-semibold";
 
 export function Badge({
   tone,

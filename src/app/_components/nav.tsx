@@ -2,21 +2,23 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import type { ReactElement } from "react";
+import type { ComponentType, ReactElement } from "react";
 
-import { MenuIcon } from "./icons";
-import { Button } from "./ui/button";
+import { BookIcon, HouseIcon, JarIcon } from "./icons";
 import { cx } from "./ui/class-names";
-import { useDisclosure } from "./use-disclosure";
 
 /**
- * The primary navigation (SPEC.md §3.3).
+ * The primary navigation (spec 0002 §3.3, reshaped by Shelf Life, SPEC.md §3.4).
  *
- * One list, in the shell, replacing the `·`-separated line each page used to
- * hand-write — `/pantry` offered two links, `/recipes` four, `/recipes/[id]`
- * one, and none of them said where you were. The contextual links those lines
- * also carried ("Import from a URL") are not navigation; they belong to the
- * page header.
+ * One list, in the shell. On a phone it is a tab bar docked to the bottom of
+ * the screen, where a thumb already is; from `sm` up it is the row of links in
+ * the header. It is the *same* `<nav>` at every width, moved by CSS — two
+ * copies would put two "Primary" landmarks in a screen reader's list, and the
+ * one that was `display: none` would still be in the source a crawler reads.
+ *
+ * There is nothing to open any more. The disclosure this replaced hid the
+ * links behind a "Menu" button on phones; a tab bar never hides them, so there
+ * is no `aria-expanded` state to keep honest.
  *
  * `Nav` reads the pathname, `NavBar` takes it as a prop. The split is not
  * ceremony: `usePathname()` needs a router, so without it the active indicator
@@ -24,13 +26,13 @@ import { useDisclosure } from "./use-disclosure";
  * only be checked by starting a browser.
  */
 
-export const NAV_ITEMS = [
-  { href: "/recipes", label: "Recipes" },
-  { href: "/pantry", label: "Pantry" },
-  { href: "/household", label: "Household" },
-] as const satisfies ReadonlyArray<{ href: `/${string}`; label: string }>;
+type Glyph = ComponentType<{ readonly className?: string }>;
 
-export const NAV_PANEL_ID = "primary-navigation";
+export const NAV_ITEMS = [
+  { href: "/recipes", label: "Recipes", Icon: BookIcon },
+  { href: "/pantry", label: "Pantry", Icon: JarIcon },
+  { href: "/household", label: "Household", Icon: HouseIcon },
+] as const satisfies ReadonlyArray<{ href: `/${string}`; label: string; Icon: Glyph }>;
 
 /**
  * Whether `href` is the section the user is in.
@@ -51,81 +53,54 @@ export function isCurrent(pathname: string | null, href: string): boolean {
 }
 
 /**
- * Base and state are kept apart rather than stacked, because `cx` is not
- * `tailwind-merge` and says so: `font-medium font-semibold` on one element is
- * decided by the order of the emitted stylesheet, not by the order they are
- * written here. Nothing in `LINK_STATE` sets a property `LINK` also sets.
+ * Below `sm`: fixed to the bottom edge, above the page (`z-30`), padded clear
+ * of the home indicator (`pb-safe`, which needs the `viewport-fit=cover` that
+ * `layout.tsx` sets). `<main>` carries the matching bottom padding in
+ * `shell.tsx`, so the last thing on a page is never underneath the bar.
  */
-const LINK =
-  "flex min-h-tap items-center rounded-control px-3 text-base motion-safe:transition-colors " +
-  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
+const NAV =
+  "max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:z-30 max-sm:border-t max-sm:border-border " +
+  "max-sm:bg-surface-raised max-sm:px-2 max-sm:pt-1 max-sm:pb-safe";
 
-const LINK_STATE = {
-  current: "bg-surface font-semibold text-ink",
-  other: "font-medium text-ink-muted hover:bg-surface hover:text-ink",
-} as const;
+const LIST = "grid grid-cols-3 gap-1 sm:flex";
 
 /**
- * Below `sm` the list is a panel hanging off the button; at `sm` and above it
- * is the row of links itself. Only `hidden`/`flex` is toggled, so the `sm:`
- * rules keep the nav visible on a desktop no matter what the disclosure
- * thinks — the button that would open it is not rendered there.
- *
- * Expand and collapse are animated in CSS alone (SPEC.md §2 item 12).
- * `transition-discrete` holds `display` until the opacity has finished, so
- * collapse is visible rather than gone on the first frame; `starting:` gives
- * the expand a transparent first frame out of `display: none`. `starting:` is
- * `max-sm:` only, because at `sm` the panel is the always-visible nav bar and
- * would otherwise fade in on every full page load. A browser without
- * `allow-discrete` toggles instantly, which is what this did before.
+ * Base and state are kept apart rather than stacked, because `cx` is not
+ * `tailwind-merge` and says so: two utilities that set the same property on
+ * one element are decided by the order of the emitted stylesheet, not by the
+ * order they are written here. Nothing in `LINK_STATE` sets a property `LINK`
+ * also sets.
  */
-const PANEL =
-  "absolute right-0 top-full z-20 mt-2 w-48 flex-col gap-1 rounded-card border border-border " +
-  "bg-surface-raised p-2 sm:static sm:mt-0 sm:flex sm:w-auto sm:flex-row sm:gap-1 " +
-  "sm:rounded-none sm:border-0 sm:bg-transparent sm:p-0 sm:translate-y-0 sm:opacity-100 " +
-  "motion-safe:transition-disclosure motion-safe:transition-discrete " +
-  "max-sm:starting:-translate-y-1 max-sm:starting:opacity-0";
+const LINK =
+  "flex min-h-tap items-center rounded-control motion-safe:transition-colors " +
+  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus " +
+  "max-sm:min-h-13 max-sm:flex-col max-sm:justify-center max-sm:gap-0.5 max-sm:text-xs " +
+  "sm:px-3 sm:text-base";
 
-const PANEL_STATE = {
-  open: "flex",
-  closed: "hidden -translate-y-1 opacity-0",
+const LINK_STATE = {
+  current: "font-semibold max-sm:text-accent sm:bg-surface sm:text-ink",
+  other: "font-medium text-ink-muted hover:text-ink sm:hover:bg-surface",
 } as const;
 
 export function NavBar({ pathname }: { readonly pathname: string | null }): ReactElement {
-  const { open, toggle, close, containerRef, triggerRef } = useDisclosure<HTMLElement>();
-
   return (
-    <nav ref={containerRef} aria-label="Primary" className="relative">
-      <Button
-        ref={triggerRef}
-        variant="ghost"
-        size="sm"
-        onClick={toggle}
-        aria-expanded={open}
-        aria-controls={NAV_PANEL_ID}
-        className="sm:hidden"
-      >
-        <MenuIcon />
-        Menu
-      </Button>
-
-      <ul id={NAV_PANEL_ID} className={cx(PANEL, open ? PANEL_STATE.open : PANEL_STATE.closed)}>
-        {NAV_ITEMS.map(({ href, label }) => {
+    <nav aria-label="Primary" className={NAV}>
+      <ul className={LIST}>
+        {NAV_ITEMS.map(({ href, label, Icon }) => {
           const current = isCurrent(pathname, href);
 
           return (
             <li key={href}>
               <Link
                 href={href}
-                // Announced rather than merely tinted. SPEC.md §1 lists "nothing
-                // indicates where you are" as a defect; a background shade alone
+                // Announced rather than merely tinted. Spec 0002 §1 lists
+                // "nothing indicates where you are" as a defect; a colour alone
                 // would fix it for some readers and not others.
                 aria-current={current ? "page" : undefined}
-                // Following a link inside the panel navigates, which on a phone
-                // leaves the panel open over the page it just loaded.
-                onClick={close}
                 className={cx(LINK, current ? LINK_STATE.current : LINK_STATE.other)}
               >
+                {/* The header row is words only; the tab bar is icon over word. */}
+                <Icon className="text-xl sm:hidden" />
                 {label}
               </Link>
             </li>

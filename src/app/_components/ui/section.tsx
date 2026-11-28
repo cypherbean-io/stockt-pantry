@@ -28,7 +28,7 @@ export function Section({
   return (
     <section>
       <div className="mb-3">
-        <h2 className="text-lg/6 font-semibold text-ink">{title}</h2>
+        <h2 className="font-mono text-sm/6 font-medium uppercase tracking-widest text-ink-muted">{title}</h2>
         {description !== undefined && (
           <p className="mt-1 max-w-prose text-sm text-ink-muted">{description}</p>
         )}

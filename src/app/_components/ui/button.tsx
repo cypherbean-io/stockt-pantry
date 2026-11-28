@@ -33,7 +33,7 @@ export type ButtonSize = (typeof BUTTON_SIZES)[number];
  * box-shadow ring is simply not painted.
  */
 const BASE =
-  "inline-flex min-h-tap min-w-tap items-center justify-center gap-2 rounded-control border font-medium " +
+  "inline-flex min-h-tap min-w-tap items-center justify-center gap-2 rounded-control border font-semibold " +
   "motion-safe:transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 " +
   "focus-visible:outline-focus disabled:pointer-events-none disabled:opacity-60";
 

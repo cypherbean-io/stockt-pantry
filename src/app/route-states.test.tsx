@@ -279,7 +279,8 @@ describe("the /recipes skeleton", () => {
   const screen = renderToStaticMarkup(
     <RecipeListScreen
       entries={[{ id: "6b1e4a55-0c7f-4d16-8a2b-3e4f5a6b7c8d", name: "Toast", baseServings: 2, result: READY }]}
-      pantryIsEmpty={false}
+      shelf={{ stocked: [], missing: [], hidden: 0 }}
+      pantryCount={1}
     />,
   );
   const headingClasses = /<h2\b[^>]*\sclass="([^"]*)"/.exec(screen)?.[1]?.split(/\s+/) ?? [];

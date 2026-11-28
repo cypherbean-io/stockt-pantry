@@ -3,6 +3,7 @@ import type { ReactElement } from "react";
 import { MatchTable, ShoppingList } from "@/app/_components/match";
 import { Button, LinkButton } from "@/app/_components/ui/button";
 import { controlClass, describedBy, Field } from "@/app/_components/ui/field";
+import { IngredientMeter } from "@/app/_components/ui/meter";
 import { PageHeader } from "@/app/_components/ui/page-header";
 import { Section } from "@/app/_components/ui/section";
 import { deleteRecipeAction } from "@/app/actions/recipes";
@@ -102,6 +103,8 @@ export function RecipeScreen({
             )}
           </p>
 
+          {/* The whole recipe at a glance; the table below itemises it. */}
+          <IngredientMeter lines={result.lines} className="mb-4" />
           <MatchTable result={result} />
         </Section>
 

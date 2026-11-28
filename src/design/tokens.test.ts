@@ -173,6 +173,21 @@ const PAIRS: ReadonlyArray<readonly [string, string, number]> = [
   ["--status-gap-ink", "--surface", 4.5],
   ["--status-gap-ink", "--surface-raised", 4.5],
   ["--status-unknown-ink", "--status-unknown", 4.5],
+  // The shelf (Shelf Life, SPEC.md §3.2). A jar's label is text on paper tape.
+  ["--label-ink", "--label", 4.5],
+  // An empty, dashed jar is how the shelf says "a recipe needs this and you
+  // have none", so its outline is a meaningful graphic (SC 1.4.11, 3:1) — on
+  // the page and on a card, because `/pantry` puts the shelf inside one. A
+  // stocked jar's fill must stand apart from the empty jar's background too.
+  ["--jar", "--surface", 3],
+  ["--jar", "--surface-raised", 3],
+  ["--jar-fill", "--surface", 3],
+  ["--jar-fill", "--surface-raised", 3],
+  // The ingredient meter paints one segment per recipe line in its status ink,
+  // on a card. A "missing" segment is the empty track, so gap has no entry.
+  ["--status-ok-ink", "--surface-raised", 3],
+  ["--status-warn-ink", "--surface-raised", 3],
+  ["--status-unknown-ink", "--surface-raised", 3],
 ];
 
 const THEMES = [
@@ -274,9 +289,14 @@ describe("@theme inline", () => {
 
   it("maps them under Tailwind's --color-* namespace", () => {
     // `--color-surface` is what makes `bg-surface` exist; `--surface` on its own
-    // generates no utility at all.
+    // generates no utility at all. "Maps a colour" means "refers to a token the
+    // colour blocks declare": `--font-sans` also starts with `var(--`, because
+    // it names the face `next/font/local` declares (`src/app/fonts.ts`), and
+    // that is not a colour.
+    const colourTokens = new Set(tokensOf(LIGHT).keys());
     for (const [name, value] of THEME) {
-      if (!/var\(--/.test(value)) continue;
+      const referenced = /^var\((--[\w-]+)\)/.exec(value)?.[1];
+      if (referenced === undefined || !colourTokens.has(referenced)) continue;
       expect(name.startsWith("--color-"), `${name} maps a colour but is not a --color-* key`).toBe(
         true,
       );

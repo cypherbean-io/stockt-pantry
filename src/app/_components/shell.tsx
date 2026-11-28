@@ -39,6 +39,15 @@ const BAR = "border-b border-border bg-surface-raised";
 
 const BAR_INNER = "mx-auto flex w-full max-w-4xl items-center gap-2 px-4 py-2";
 
+/**
+ * The signed-in `<main>`. Below `sm` the primary navigation is a tab bar fixed
+ * to the bottom of the screen (`nav.tsx`), out of the document flow, so the
+ * page pads its own bottom by the bar's height and then some: the last
+ * control on a page must be reachable above it, not underneath. From `sm` up
+ * the nav is back in the header and the padding goes with it.
+ */
+export const SIGNED_IN_MAIN = "mx-auto w-full max-w-4xl px-4 py-8 max-sm:pb-24";
+
 function Wordmark({ householdName }: { readonly householdName?: string }): ReactElement {
   return (
     <Link
@@ -48,14 +57,16 @@ function Wordmark({ householdName }: { readonly householdName?: string }): React
         "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
       }
     >
-      <span className="font-semibold text-ink">Stockt</span>
+      <span className="font-mono text-sm font-medium uppercase tracking-widest text-ink">Stockt</span>
       {/*
         Inline, unlike the email. In a deployment with several households the
         one you are writing to is a thing you should be able to see at all
         times — SPEC.md §4 calls that a safety feature, not a leak.
       */}
       {householdName !== undefined && (
-        <span className="truncate text-ink-muted">· {householdName}</span>
+        <span className="truncate font-mono text-sm uppercase tracking-wider text-ink-muted">
+          · {householdName}
+        </span>
       )}
     </Link>
   );
@@ -132,7 +143,7 @@ export async function AppShell({
         their own — a <main> inside a <main> is invalid, and the second one is
         ignored by the "skip to content" affordance that makes the first useful.
       */}
-      <main className="mx-auto w-full max-w-4xl px-4 py-8">{children}</main>
+      <main className={SIGNED_IN_MAIN}>{children}</main>
     </>
   );
 }

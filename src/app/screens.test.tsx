@@ -21,6 +21,7 @@ import { RecipeScreen } from "./recipes/[id]/recipe-screen";
 import { RecipeForm } from "./recipes/_components/recipe-form";
 import { ImportFlow } from "./recipes/import/import-flow";
 import { RecipeListScreen } from "./recipes/recipe-list-screen";
+import { shelfFor, type Shelf } from "@/lib/matching/shelf";
 import SignupPage from "./signup/page";
 
 /**
@@ -119,6 +120,10 @@ const ENTRIES = [
 
 const CATALOG = ["Basmati rice", "Chickpeas", "Coriander", "Tomatoes"];
 
+/** The shelf `/recipes` draws over these entries, computed the way its page does. */
+const SHELF = shelfFor(PANTRY, ENTRIES.map((entry) => entry.result));
+const NO_SHELF: Shelf = { stocked: [], missing: [], hidden: 0 };
+
 const DRAFT: ImportDraft = {
   sourceUrl: SOURCE_URL,
   name: "Chana masala",
@@ -177,10 +182,10 @@ const SCREENS: ReadonlyArray<readonly [string, ReactElement]> = [
   ["/signup", <SignupPage key="signup" />],
   ["/join/[token] form", <JoinForm key="join" token="f00dcafe" />],
   ["/reset/[token] form", <ResetForm key="reset" token="f00dcafe" />],
-  ["/recipes", <RecipeListScreen key="recipes" entries={ENTRIES} pantryIsEmpty={false} />],
-  ["/recipes, empty pantry", <RecipeListScreen key="empty-pantry" entries={ENTRIES} pantryIsEmpty />],
-  ["/recipes, no recipes", <RecipeListScreen key="no-recipes" entries={[]} pantryIsEmpty />],
-  ["/recipes, all ready", <RecipeListScreen key="all-ready" entries={[HUMMUS_ENTRY]} pantryIsEmpty={false} />],
+  ["/recipes", <RecipeListScreen key="recipes" entries={ENTRIES} shelf={SHELF} pantryCount={PANTRY.length} />],
+  ["/recipes, empty pantry", <RecipeListScreen key="empty-pantry" entries={ENTRIES} shelf={shelfFor([], ENTRIES.map((entry) => entry.result))} pantryCount={0} />],
+  ["/recipes, no recipes", <RecipeListScreen key="no-recipes" entries={[]} shelf={NO_SHELF} pantryCount={0} />],
+  ["/recipes, all ready", <RecipeListScreen key="all-ready" entries={[HUMMUS_ENTRY]} shelf={SHELF} pantryCount={PANTRY.length} />],
   ["/recipes/new form", <RecipeForm key="new" catalog={CATALOG} />],
   ["/recipes/import form", <ImportFlow key="import" catalog={CATALOG} />],
   ["/recipes/import review", <RecipeForm key="review" catalog={CATALOG} initial={DRAFT} />],
@@ -200,12 +205,13 @@ const SCREENS: ReadonlyArray<readonly [string, ReactElement]> = [
     <PantryScreen
       key="pantry"
       items={PANTRY_ITEMS}
+      shelf={shelfFor(PANTRY, [], 6)}
       catalog={CATALOG.map((name, index) => ({ id: `ingredient-${index}`, name }))}
     />,
   ],
   // An empty catalog opens the add form on "new ingredient", which is the
   // branch that draws the name and density fields.
-  ["/pantry, empty", <PantryScreen key="empty" items={[]} catalog={[]} />],
+  ["/pantry, empty", <PantryScreen key="empty" items={[]} shelf={NO_SHELF} catalog={[]} />],
   [
     "/household",
     <HouseholdScreen
@@ -451,8 +457,9 @@ describe("/recipes", () => {
   it.each(ENTRIES.map((entry) => [entry.name, entry] as const))(
     "files %s under its own heading and no other",
     (_name, { id, result }) => {
-      // The recipe is drawn twice — table and cards — and both copies have to
-      // sit between its bucket's heading and the next one.
+      // Shelf Life draws each recipe once, as a card (SPEC.md §3.5) — the old
+      // table-plus-cards pair is gone — and that card has to sit between its
+      // bucket's heading and the next one.
       const bucket = recipeBucket(result);
       const start = headingAt(markup, bucket);
       const next = BUCKET_ORDER.slice(BUCKET_ORDER.indexOf(bucket) + 1)
@@ -463,7 +470,7 @@ describe("/recipes", () => {
       );
 
       expect(start, `no heading for ${bucket}`).not.toBe(-1);
-      expect(links).toHaveLength(2);
+      expect(links).toHaveLength(1);
       for (const link of links) {
         expect(link).toBeGreaterThan(start);
         if (next !== undefined) expect(link).toBeLessThan(next);
@@ -481,7 +488,8 @@ describe("/recipes", () => {
     const twoReady = renderToStaticMarkup(
       <RecipeListScreen
         entries={[HUMMUS_ENTRY, { ...HUMMUS_ENTRY, id: "4a7d0f33-8b5e-4c94-9f60-2e3b0d9c5a4b" }]}
-        pantryIsEmpty={false}
+        shelf={SHELF}
+        pantryCount={PANTRY.length}
       />,
     );
 
@@ -515,6 +523,58 @@ describe("/recipes", () => {
   });
 });
 
+describe("/recipes, on the shelf", () => {
+  const markup = markupOf("/recipes");
+
+  /** One recipe's card, from its link to the end of its `<li>`. */
+  function card(id: string): string {
+    const link = markup.indexOf(`href="/recipes/${id}"`);
+    return link === -1 ? "" : markup.slice(link, markup.indexOf("</li>", link));
+  }
+
+  const entry = (name: string) => {
+    const found = ENTRIES.find((candidate) => candidate.name === name);
+    if (found === undefined) throw new Error(`no fixture named ${name}`);
+    return found;
+  };
+
+  it("puts the shelf above the recipe groups", () => {
+    const shelf = markup.indexOf('aria-label="On the shelf"');
+
+    expect(shelf).not.toBe(-1);
+    expect(shelf).toBeLessThan(markup.indexOf('id="bucket-'));
+  });
+
+  it("links from the shelf to the whole pantry, saying how much is in it", () => {
+    expect(markup).toMatch(new RegExp(`<a\\b[^>]*href="/pantry"[^>]*>[^<]*${PANTRY.length} items`));
+  });
+
+  it("draws no shelf when there is nothing to put on it", () => {
+    expect(markupOf("/recipes, no recipes")).not.toContain('aria-label="On the shelf"');
+  });
+
+  it("draws an ingredient meter on every recipe", () => {
+    expect(markup.match(/role="img"[^>]*aria-label="\d+ of \d+ ingredients? on hand"/g)).toHaveLength(
+      ENTRIES.length,
+    );
+  });
+
+  it("names what to buy on a recipe that needs shopping", () => {
+    expect(card(entry("Tomato soup").id)).toMatch(/Buy<\/span>[\s\S]*Tomatoes/);
+  });
+
+  it("names nothing to buy on a recipe that is ready", () => {
+    expect(card(HUMMUS_ENTRY.id)).not.toContain("Buy");
+  });
+
+  it("names what it cannot verify, and points at the pantry where a density is set", () => {
+    const pudding = card(entry("Rice pudding").id);
+
+    expect(pudding).toMatch(/Can.t verify<\/span>[\s\S]*Basmati rice/);
+    expect(pudding).toContain('href="/pantry"');
+  });
+});
+
 describe("/recipes/[id]", () => {
   const TONE: Record<LineStatus, string> = {
     have: "ok",
@@ -544,6 +604,17 @@ describe("/recipes/[id]", () => {
     // the screen leaves the app, and none carries the source's host at all.
     expect(hrefs.filter((href) => !href.startsWith("/") || href.startsWith("//"))).toEqual([]);
     expect(hrefs.filter((href) => href.includes(new URL(SOURCE_URL).hostname))).toEqual([]);
+  });
+
+  it("draws one meter over every ingredient line, above the table that itemises them", () => {
+    const markup = markupOf("/recipes/[id]");
+    const meter = markup.search(/role="img"[^>]*aria-label="\d+ of \d+ ingredients on hand"/);
+
+    expect(markup.match(/role="img"/g)).toHaveLength(1);
+    expect(markup).toContain(
+      `aria-label="${RESULT.lines.filter((line) => line.status === "have").length} of ${RESULT.lines.length} ingredients on hand"`,
+    );
+    expect(meter).toBeLessThan(markup.indexOf("<table"));
   });
 
   it("offers to copy a shopping list with something on it", () => {
@@ -619,6 +690,13 @@ describe("/recipes/[id]/edit", () => {
 describe("/pantry", () => {
   const markup = markupOf("/pantry");
   const inputs = openingTags(markup, ["input"]);
+
+  it("puts what the household has on the shelf", () => {
+    expect(markup).toContain('aria-label="On the shelf"');
+    for (const item of PANTRY.slice(0, 6)) {
+      expect(markup).toContain(item.ingredient.name);
+    }
+  });
 
   it("offers every row a density form naming that row's catalog entry", () => {
     // The hidden id is the only thing that says which entry to change; the

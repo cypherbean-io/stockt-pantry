@@ -2,11 +2,13 @@ import Link from "next/link";
 import type { ReactElement } from "react";
 
 import { PlusIcon } from "@/app/_components/icons";
-import { LinkButton } from "@/app/_components/ui/button";
-import { DataTable } from "@/app/_components/ui/data-table";
-import { EmptyState } from "@/app/_components/ui/empty-state";
 import { StatusBadge } from "@/app/_components/ui/badge";
+import { LinkButton } from "@/app/_components/ui/button";
+import { EmptyState } from "@/app/_components/ui/empty-state";
+import { IngredientMeter } from "@/app/_components/ui/meter";
 import { PageHeader } from "@/app/_components/ui/page-header";
+import { PantryShelf } from "@/app/_components/ui/shelf";
+import type { Shelf } from "@/lib/matching/shelf";
 import { BUCKET_LABEL, groupByBucket, summarise } from "@/lib/matching/summary";
 import type { MatchResult } from "@/lib/matching/types";
 
@@ -26,30 +28,93 @@ export type RecipeListEntry = {
 };
 
 /**
- * A recipe's name, as the way into it. Tap-sized like every other target
- * (SPEC.md §2 item 9) — this is the most-pressed link in the app — and in
- * `--accent`, which `tokens.test.ts` measures as link text on both surfaces.
+ * A recipe's name, as the way into it and the title of its card. Tap-sized
+ * like every other target (spec 0002 §2 item 9) — this is the most-pressed
+ * link in the app. In `--ink` rather than `--accent` now that it is a card
+ * title (Shelf Life, SPEC.md §3.5); the underline on hover and the focus ring
+ * are what say it is a link.
  */
 const RECIPE_LINK =
-  "inline-flex min-h-tap min-w-tap items-center rounded-control font-medium text-accent " +
+  "inline-flex min-h-tap min-w-tap items-center rounded-control text-lg/6 font-bold text-ink " +
   "underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 " +
   "focus-visible:outline-focus";
 
+const TEXT_LINK =
+  "inline-flex min-h-tap min-w-tap items-center rounded-control font-medium text-accent underline " +
+  "underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
+
+const EYEBROW = "font-mono text-xs font-medium uppercase tracking-wider text-ink-muted";
+
+const list = new Intl.ListFormat("en", { type: "conjunction" });
+
+/**
+ * One recipe as a card: name and servings, the meter, the counts — and, where
+ * there is something to do about it, what. "Buy" names the missing and short
+ * lines, because those are fixed at a shop. "Can't verify" names the lines
+ * that need a density, because those are fixed on `/pantry`, so it links
+ * there. Neither changes anything: the shopping list stays read-only (spec
+ * 0001 §3) and the Copy button stays on the recipe page, next to the servings
+ * it is scaled to.
+ */
+function RecipeCard({ entry }: { readonly entry: RecipeListEntry }): ReactElement {
+  const { id, name, baseServings, result } = entry;
+  const toBuy = result.lines.filter((line) => line.status === "missing" || line.status === "short");
+  const unverified = result.lines.filter((line) => line.status === "unresolved");
+
+  return (
+    <li className="flex flex-col gap-3 rounded-card border border-border bg-surface-raised p-4">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+        <Link href={`/recipes/${id}`} className={RECIPE_LINK}>
+          {name}
+        </Link>
+        <span className="text-sm text-ink-muted">Serves {baseServings}</span>
+      </div>
+
+      <IngredientMeter lines={result.lines} />
+
+      {/*
+        Still the counts, not the bucket again: a Partly unverifiable card says
+        "2 to buy · 1 can't verify", which is what makes it something to act on.
+      */}
+      <p className="text-sm text-ink-muted">{summarise(result)}</p>
+
+      {toBuy.length > 0 && (
+        <p className="text-sm text-ink">
+          <span className={EYEBROW}>Buy</span>{" "}
+          {list.format(toBuy.map((line) => line.ingredient.name))}
+        </p>
+      )}
+
+      {unverified.length > 0 && (
+        <p className="text-sm text-ink">
+          <span className={EYEBROW}>Can&rsquo;t verify</span>{" "}
+          {list.format(unverified.map((line) => line.ingredient.name))} —{" "}
+          <Link href="/pantry" className={TEXT_LINK}>
+            add a density
+          </Link>
+        </p>
+      )}
+    </li>
+  );
+}
+
 export function RecipeListScreen({
   entries,
-  pantryIsEmpty,
+  shelf,
+  pantryCount,
 }: {
-  /** In name order, as `page.tsx` reads them; this groups them under their buckets. */
   readonly entries: readonly RecipeListEntry[];
-  readonly pantryIsEmpty: boolean;
+  /** `shelfFor(pantry, results)`, computed by the page from what it already read. */
+  readonly shelf: Shelf;
+  readonly pantryCount: number;
 }): ReactElement {
+  const hasShelf = shelf.stocked.length + shelf.missing.length > 0;
+
   return (
     <>
       {/*
-        The `·`-separated link line that used to sit here is gone (SPEC.md
-        §3.3): Pantry and Household are navigation and live in the shell now.
-        What is left is contextual — two things to do with recipes — so it goes
-        in the page header's action slot rather than pretending to be a nav.
+        Contextual actions, in the page header's action slot (spec 0002 §3.3):
+        Pantry and Household are navigation and live in the shell.
       */}
       <PageHeader
         title="What can I make?"
@@ -65,9 +130,20 @@ export function RecipeListScreen({
         }
       />
 
-      {pantryIsEmpty && (
+      {hasShelf && (
+        <div className="mb-8">
+          <PantryShelf shelf={shelf} />
+          {pantryCount > 0 && (
+            <Link href="/pantry" className={TEXT_LINK}>
+              See the whole pantry · {pantryCount} {pantryCount === 1 ? "item" : "items"}
+            </Link>
+          )}
+        </div>
+      )}
+
+      {pantryCount === 0 && (
         // `--status-warn`, with its own ink: an empty pantry is not an error,
-        // but it does make every row below read as "missing everything", and
+        // but it does make every card below read as "missing everything", and
         // that is worth explaining before anyone believes it.
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-card bg-status-warn px-4 py-3 text-status-warn-ink">
           <p className="max-w-prose">
@@ -95,14 +171,13 @@ export function RecipeListScreen({
           No recipes yet.
         </EmptyState>
       ) : (
-        // SPEC.md §2 item 6: one group per bucket, most actionable first, and
+        // Spec 0002 §2 item 6: one group per bucket, most actionable first, and
         // none for a bucket nothing falls into. Each heading is the bucket's
         // badge — token, glyph and words (§3.5) — and how many are under it.
         // The id names the section after its heading, so a screen reader can
-        // move between groups as regions; there is one heading per bucket, so
-        // it is on the page once even though the rows below render twice. The
-        // `{" "}` keeps that name "Ready to cook 2 recipes" rather than
-        // "…cook2 recipes": flex layout ignores it, the accessible name does not.
+        // move between groups as regions. The `{" "}` keeps that name "Ready to
+        // cook 2 recipes" rather than "…cook2 recipes": flex layout ignores it,
+        // the accessible name does not.
         <div className="flex flex-col gap-8">
           {groupByBucket(entries).map(({ bucket, entries: members }) => (
             <section key={bucket} aria-labelledby={`bucket-${bucket}`}>
@@ -111,30 +186,15 @@ export function RecipeListScreen({
                 className="mb-3 flex flex-wrap items-center gap-2 text-lg/6 font-semibold text-ink"
               >
                 <StatusBadge status={bucket} />{" "}
-                <span className="text-sm font-normal text-ink-muted">
+                <span className="font-mono text-sm font-normal text-ink-muted">
                   {`${members.length} ${members.length === 1 ? "recipe" : "recipes"}`}
                 </span>
               </h2>
-              <DataTable
-                label={BUCKET_LABEL[bucket]}
-                rows={members}
-                rowKey={({ id }) => id}
-                rowHeader={{
-                  header: "Recipe",
-                  cell: ({ id, name }) => (
-                    <Link href={`/recipes/${id}`} className={RECIPE_LINK}>
-                      {name}
-                    </Link>
-                  ),
-                }}
-                columns={[
-                  { header: "Serves", cell: ({ baseServings }) => baseServings },
-                  // Still the counts, not the bucket again: a Partly
-                  // unverifiable row says "2 to buy · 1 can't verify", which
-                  // is what makes it something to act on.
-                  { header: "Status", cell: ({ result }) => summarise(result) },
-                ]}
-              />
+              <ul aria-label={BUCKET_LABEL[bucket]} className="grid gap-3 sm:grid-cols-2">
+                {members.map((entry) => (
+                  <RecipeCard key={entry.id} entry={entry} />
+                ))}
+              </ul>
             </section>
           ))}
         </div>
