@@ -176,6 +176,29 @@ describe("parsePantryEntry, the optional density", () => {
     expect(parsed).toEqual({ ok: false, errors: { densityGPerMl: expect.any(String) } });
   });
 
+  it.each([
+    // Flour is 530 kg/m³, which is how most tables print it.
+    ["530, a density in kg/m³", "530"],
+    ["0.00053, one with the decimal point slipped", "0.00053"],
+    ["heavier than any substance", "25.1"],
+    ["lighter than any substance", "0.0009"],
+  ])("rejects a density of %s", (_label, densityGPerMl) => {
+    // Stored, it would turn every weight against a volume into a confident
+    // wrong answer: 530 calls a teaspoon of flour enough for five pounds of it.
+    const errors = { densityGPerMl: expect.stringMatching(/between 0\.001 and 25/) };
+
+    expect(parsePantryEntry(newEntry({ densityGPerMl }))).toEqual({ ok: false, errors });
+    expect(parseDensityUpdate({ ingredientId: EXISTING_ID, densityGPerMl })).toEqual({
+      ok: false,
+      errors,
+    });
+  });
+
+  it.each(["0.001", "25"])("accepts a density of %s, at the edge of what is real", (densityGPerMl) => {
+    expect(parsePantryEntry(newEntry({ densityGPerMl })).ok).toBe(true);
+    expect(parseDensityUpdate({ ingredientId: EXISTING_ID, densityGPerMl }).ok).toBe(true);
+  });
+
   it("ignores a density submitted against an existing catalog entry", () => {
     // Changing an existing entry's density is its own deliberate action
     // (`parseDensityUpdate`) — a crafted field here must not be a second one.

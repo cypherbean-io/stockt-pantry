@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 
+import { MAX_DENSITY, MIN_DENSITY } from "@/lib/ingredient";
+
 import {
-  MAX_DENSITY,
   MAX_LINES,
   MAX_SERVINGS,
   MAX_URL_LENGTH,
-  MIN_DENSITY,
   parseRecipeForm,
   parseServings,
   recipeFormValues,

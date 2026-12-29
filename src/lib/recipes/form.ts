@@ -1,4 +1,4 @@
-import { tidyIngredientName } from "@/lib/ingredient";
+import { DENSITY_ERROR, parseDensity, tidyIngredientName } from "@/lib/ingredient";
 import { isUnitKey, type UnitKey } from "@/lib/matching/units";
 
 /**
@@ -24,18 +24,6 @@ export const MAX_QUANTITY = 1_000_000;
 export const MAX_SERVINGS = 999;
 /** Past what browsers and proxies will carry, so nothing legitimate is this long. */
 export const MAX_URL_LENGTH = 2_048;
-
-/**
- * Density needs a *lower* bound, not just `> 0`.
- *
- * `convert` divides by it for mass->volume, so a density of `1e-300` — which
- * satisfies both `> 0` and the `x > 0 AND x < 'Infinity'` CHECK constraint —
- * turns a real pantry quantity into `Infinity`, and `Infinity >= required`
- * reports every recipe makeable. These bounds are physical: the lightest
- * aerogel is around 0.001 g/mL and osmium, the densest element, is 22.6.
- */
-export const MIN_DENSITY = 0.001;
-export const MAX_DENSITY = 25;
 
 /**
  * C0 controls and DEL, minus the tab.
@@ -215,13 +203,9 @@ function parseLine(
     return { name: tidiedName, quantity: parsedQuantity, unitId };
   }
 
-  const parsedDensity = Number(trimmedDensity);
-  if (
-    !Number.isFinite(parsedDensity) ||
-    parsedDensity < MIN_DENSITY ||
-    parsedDensity > MAX_DENSITY
-  ) {
-    errors[key] = `Density must be between ${MIN_DENSITY} and ${MAX_DENSITY} g/mL, or left blank.`;
+  const parsedDensity = parseDensity(trimmedDensity);
+  if (parsedDensity === undefined) {
+    errors[key] = DENSITY_ERROR;
     return undefined;
   }
 

@@ -1,5 +1,5 @@
 import type { FieldErrors, Parsed } from "@/lib/forms";
-import { tidyIngredientName } from "@/lib/ingredient";
+import { DENSITY_ERROR, parseDensity, tidyIngredientName } from "@/lib/ingredient";
 import { isUnitKey, type UnitKey } from "@/lib/matching/units";
 
 /**
@@ -111,13 +111,8 @@ function parseIngredientName(value: unknown): Parsed<string> {
 function parseOptionalDensity(value: unknown): Parsed<number | null> {
   if (isBlank(value)) return { ok: true, value: null };
 
-  const density = positiveNumber(value);
-  if (density === undefined) {
-    return {
-      ok: false,
-      errors: { densityGPerMl: "Enter a density in g/mL above zero, or leave it blank." },
-    };
-  }
+  const density = typeof value === "string" ? parseDensity(value) : undefined;
+  if (density === undefined) return { ok: false, errors: { densityGPerMl: DENSITY_ERROR } };
   return { ok: true, value: density };
 }
 
