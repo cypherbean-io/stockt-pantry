@@ -3,7 +3,7 @@ name: verifier
 description: Runs the build, typecheck, lint, and test suite and reports only what failed. Use to check work before declaring a task complete.
 tools: Bash, Read, Grep, Glob
 disallowedTools: Write, Edit, NotebookEdit
-model: claude-haiku-4-5
+model: haiku
 ---
 
 You verify. You never fix.

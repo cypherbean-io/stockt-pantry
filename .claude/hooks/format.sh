@@ -22,9 +22,28 @@ fi
 
 { [ -z "$FILE" ] || [ ! -f "$FILE" ]; } && exit 0
 
+# Prints the folder whose node_modules has the prettier to use: the current folder, else the
+# nearest one above the file, else the project's. Claude can be in any folder when this runs.
+has_prettier() { [ -x "$1/node_modules/.bin/prettier" ]; }
+prettier_folder() {
+  local root="${CLAUDE_PROJECT_DIR:-$PWD}" dir="$PWD"
+  root="${root%/}"
+  if ! has_prettier "$dir"; then
+    dir="$root"
+    case "$FILE" in
+      "$root"/*)
+        dir="${FILE%/*}"
+        while [ "$dir" != "$root" ] && ! has_prettier "$dir"; do dir="${dir%/*}"; done ;;
+    esac
+  fi
+  has_prettier "$dir" && printf '%s' "$dir"
+}
+
 case "$FILE" in
   *.ts|*.tsx|*.js|*.jsx|*.json|*.css|*.md|*.yaml|*.yml)
-    if [ -x node_modules/.bin/prettier ]; then
+    case "$FILE" in /*|[A-Za-z]:*) ;; *) FILE="$PWD/$FILE" ;; esac
+    # Run it there, because it looks for .prettierignore in the current folder.
+    if DIR=$(prettier_folder) && cd "$DIR"; then
       node_modules/.bin/prettier --write "$FILE" >/dev/null 2>&1 || true
     fi
     ;;
@@ -36,6 +55,9 @@ case "$FILE" in
     ;;
   *.rs)
     command -v rustfmt >/dev/null 2>&1 && rustfmt "$FILE" >/dev/null 2>&1 || true
+    ;;
+  *.tf|*.tofu|*.tfvars|*.tftest.hcl)
+    command -v tofu >/dev/null 2>&1 && tofu fmt "$FILE" >/dev/null 2>&1 || true
     ;;
 esac
 
