@@ -12,10 +12,10 @@ import { cx } from "./class-names";
  * The rule the whole file exists to keep: a status is a token *and* a glyph
  * *and* a text label, never fewer. The four statuses are the central
  * distinction in this app and each has a different fix — "missing" and "short"
- * are answered by buying something, "unresolved" by knowing a density — so a
- * user who cannot tell them apart cannot tell what to go and do. Anyone
- * reading a greyscale screenshot, or not distinguishing the fills, still gets
- * the whole answer.
+ * are answered by buying something, "unresolved" by knowing a density or by
+ * changing a unit — so a user who cannot tell them apart cannot tell what to go
+ * and do. Anyone reading a greyscale screenshot, or not distinguishing the
+ * fills, still gets the whole answer.
  *
  * `Badge` is the visual primitive and `StatusBadge` is the one the app calls.
  * `StatusBadge` paints two vocabularies: a line's `LineStatus`, and the
@@ -66,6 +66,13 @@ export function Badge({
 type Glyph = ComponentType<{ readonly className?: string }>;
 
 /**
+ * What the badge can be asked for. "incomparable" is an unresolved line that no
+ * density would settle (`Unsettled` in `matching/types.ts`): the same status,
+ * drawn the same, in the words for its own fix.
+ */
+export type BadgeStatus = LineStatus | "incomparable" | RecipeBucket;
+
+/**
  * Everything a status is drawn with, in one total `Record`: a fifth line
  * status or bucket fails `tsc` here until it has a tone, a glyph and words.
  *
@@ -77,13 +84,14 @@ type Glyph = ComponentType<{ readonly className?: string }>;
  * glyph, and the two that roll several together get shapes of their own.
  */
 const STATUS: Record<
-  LineStatus | RecipeBucket,
+  BadgeStatus,
   { readonly tone: StatusTone; readonly Glyph: Glyph; readonly label: string }
 > = {
   have: { tone: "ok", Glyph: CheckIcon, label: "have enough" },
   short: { tone: "warn", Glyph: HalfCircleIcon, label: "short" },
   missing: { tone: "gap", Glyph: MinusCircleIcon, label: "missing" },
   unresolved: { tone: "unknown", Glyph: DiamondIcon, label: "can't verify without a density" },
+  incomparable: { tone: "unknown", Glyph: DiamondIcon, label: "can't compare these units" },
 
   ready: { tone: "ok", Glyph: CheckIcon, label: BUCKET_LABEL.ready },
   shopping: { tone: "warn", Glyph: HalfCircleIcon, label: BUCKET_LABEL.shopping },
@@ -95,7 +103,7 @@ const STATUS: Record<
   unverifiable: { tone: "unknown", Glyph: DiamondIcon, label: BUCKET_LABEL.unverifiable },
 };
 
-export function statusLabel(status: LineStatus | RecipeBucket): string {
+export function statusLabel(status: BadgeStatus): string {
   return STATUS[status].label;
 }
 
@@ -103,7 +111,7 @@ export function StatusBadge({
   status,
   className,
 }: {
-  readonly status: LineStatus | RecipeBucket;
+  readonly status: BadgeStatus;
   readonly className?: string;
 }): ReactElement {
   const { tone, Glyph, label } = STATUS[status];

@@ -9,9 +9,15 @@ import type { MatchedLine } from "./types";
  * about how many decimal places 2/3 of a cup has.
  */
 
-/** Floats out of a unit conversion are long; nobody needs 402.19999999999993 g. */
+/**
+ * Floats out of a unit conversion are long; nobody needs 402.19999999999993 g.
+ *
+ * Two decimals, and below 0.1 two digits instead: 4 g short of something the
+ * recipe gives in kilograms is 0.004 kg, and "0 kg" is not a thing to buy.
+ */
 export function round(value: number): string {
-  return Number(value.toFixed(2)).toString();
+  const text = value < 0.1 ? value.toPrecision(2) : value.toFixed(2);
+  return Number(text).toString();
 }
 
 /** Anything a paste target may break a line on: C0/C1 controls (LF, CR, NEL…), U+2028, U+2029. */

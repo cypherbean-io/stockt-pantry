@@ -37,7 +37,7 @@ export function countByStatus(result: MatchResult): Record<LineStatus, number> {
 /**
  * What stands between a recipe and the stove. "To buy" is missing + short —
  * the lines `shoppingList` would list. "Unresolved" is the lines no purchase
- * can settle, because answering them needs a density.
+ * can settle, because answering them needs a density or a different unit.
  */
 function blockers(result: MatchResult): { readonly toBuy: number; readonly unresolved: number } {
   const counts = countByStatus(result);

@@ -40,6 +40,14 @@ export type Recipe = {
  */
 export type LineStatus = "have" | "short" | "missing" | "unresolved";
 
+/**
+ * What would settle an "unresolved" line. A weight against a volume is a
+ * question the ingredient's density answers. A count against either is not:
+ * no density says how much one onion weighs, so one of the two amounts has to
+ * be given in the other's kind of unit.
+ */
+export type Unsettled = "density" | "unit";
+
 export type MatchedLine = {
   readonly ingredient: Ingredient;
   /** Amount the recipe needs at the requested serving count. */
@@ -49,6 +57,8 @@ export type MatchedLine = {
   readonly status: LineStatus;
   /** How much more is needed, in the recipe line's unit. 0 unless short/missing. */
   readonly shortfall: number;
+  /** Set by the engine when, and only when, the status is "unresolved". */
+  readonly needs?: Unsettled;
 };
 
 export type MatchResult = {

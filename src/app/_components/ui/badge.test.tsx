@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { BUCKET_LABEL, BUCKET_ORDER, type RecipeBucket } from "@/lib/matching/summary";
 import type { LineStatus } from "@/lib/matching/types";
 
-import { Badge, STATUS_TONES, StatusBadge, statusLabel } from "./badge";
+import { Badge, STATUS_TONES, StatusBadge, statusLabel, type BadgeStatus } from "./badge";
 
 /**
  * SPEC.md §3.5/§3.6: the badge is where a match status becomes something you
@@ -19,8 +19,8 @@ const STATUSES: readonly LineStatus[] = ["have", "short", "missing", "unresolved
 
 const BUCKETS: readonly RecipeBucket[] = BUCKET_ORDER;
 
-/** Both vocabularies the badge paints: a line's status, and a recipe's bucket. */
-const EVERY_STATUS: readonly (LineStatus | RecipeBucket)[] = [...STATUSES, ...BUCKETS];
+/** Every vocabulary the badge paints: a line's status, the split of one of them, and a bucket. */
+const EVERY_STATUS: readonly BadgeStatus[] = [...STATUSES, "incomparable", ...BUCKETS];
 
 function classOf(markup: string): string {
   return /class="([^"]*)"/.exec(markup)?.[1] ?? "";
@@ -64,7 +64,7 @@ function textContent(node: ReactNode): string {
   return "";
 }
 
-function glyphOf(status: LineStatus | RecipeBucket): string | undefined {
+function glyphOf(status: BadgeStatus): string | undefined {
   return /<svg[\s\S]*?<\/svg>/.exec(renderToStaticMarkup(<StatusBadge status={status} />))?.[0];
 }
 
@@ -88,6 +88,14 @@ describe("a status badge", () => {
 
   it("gives each status a glyph of its own", () => {
     expect(new Set(STATUSES.map(glyphOf)).size).toBe(STATUSES.length);
+  });
+
+  it("asks for a density only where one would help", () => {
+    // Two onions wanted and a kilogram held: no density settles that.
+    expect(statusLabel("unresolved")).toMatch(/density/);
+    expect(statusLabel("incomparable")).not.toMatch(/density/);
+    // Still the same status, so it is drawn as the same one.
+    expect(glyphOf("incomparable")).toBe(glyphOf("unresolved"));
   });
 
   it("announces the label once, not once per glyph", () => {

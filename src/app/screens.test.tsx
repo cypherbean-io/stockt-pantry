@@ -86,6 +86,13 @@ const RICE_PUDDING: Recipe = {
   ingredients: [{ ingredient: RICE, quantity: { value: 200, unit: UNITS.g } }],
 };
 
+/** Tomatoes by the piece against grams held, which no density settles. */
+const TOMATO_SALAD: Recipe = {
+  name: "Tomato salad",
+  baseServings: 2,
+  ingredients: [{ ingredient: TOMATOES, quantity: { value: 3, unit: UNITS.count } }],
+};
+
 /** One of every line status at once. */
 const RESULT = matchRecipe(CHANA_MASALA, PANTRY);
 const NOTHING_LISTED = matchRecipe({ ...CHANA_MASALA, ingredients: [] }, PANTRY);
@@ -186,11 +193,31 @@ const SCREENS: ReadonlyArray<readonly [string, ReactElement]> = [
   ["/recipes, empty pantry", <RecipeListScreen key="empty-pantry" entries={ENTRIES} shelf={shelfFor([], ENTRIES.map((entry) => entry.result))} pantryCount={0} />],
   ["/recipes, no recipes", <RecipeListScreen key="no-recipes" entries={[]} shelf={NO_SHELF} pantryCount={0} />],
   ["/recipes, all ready", <RecipeListScreen key="all-ready" entries={[HUMMUS_ENTRY]} shelf={SHELF} pantryCount={PANTRY.length} />],
+  [
+    "/recipes, counted against weighed",
+    <RecipeListScreen
+      key="counted"
+      entries={[
+        { ...HUMMUS_ENTRY, name: TOMATO_SALAD.name, result: matchRecipe(TOMATO_SALAD, PANTRY) },
+      ]}
+      shelf={SHELF}
+      pantryCount={PANTRY.length}
+    />,
+  ],
   ["/recipes/new form", <RecipeForm key="new" catalog={CATALOG} />],
   ["/recipes/import form", <ImportFlow key="import" catalog={CATALOG} />],
   ["/recipes/import review", <RecipeForm key="review" catalog={CATALOG} initial={DRAFT} />],
   ["/recipes/[id]/edit form", <RecipeForm key="edit" catalog={CATALOG} editing={EDITING} />],
   ["/recipes/[id]", <RecipeScreen key="recipe" recipe={RECIPE} servings={4} result={RESULT} />],
+  [
+    "/recipes/[id], counted against weighed",
+    <RecipeScreen
+      key="counted"
+      recipe={{ ...RECIPE, name: TOMATO_SALAD.name }}
+      servings={2}
+      result={matchRecipe(TOMATO_SALAD, PANTRY)}
+    />,
+  ],
   [
     "/recipes/[id], nothing listed",
     <RecipeScreen
@@ -571,6 +598,14 @@ describe("/recipes, on the shelf", () => {
 
     expect(pudding).toMatch(/Can.t verify<\/span>[\s\S]*Basmati rice/);
     expect(pudding).toContain('href="/pantry"');
+    expect(pudding).toContain(">add a density</a>");
+  });
+
+  it("asks to change the unit instead where no density would settle it", () => {
+    const salad = markupOf("/recipes, counted against weighed");
+
+    expect(salad).toMatch(/Can.t verify<\/span>[\s\S]*Tomatoes[\s\S]*>change its unit<\/a>/);
+    expect(salad).not.toContain("density");
   });
 });
 
@@ -589,6 +624,19 @@ describe("/recipes/[id]", () => {
     expect(markupOf("/recipes/[id]")).toMatch(
       new RegExp(`class="[^"]*\\bbg-status-${tone}\\b[^"]*"><svg\\b`),
     );
+  });
+
+  it("says a density is what is missing when it is", () => {
+    // Millilitres of rice held against grams wanted.
+    expect(markupOf("/recipes/[id]")).toContain("cannot be checked without a density");
+    expect(markupOf("/recipes/[id]")).not.toContain("counted in one place");
+  });
+
+  it("asks for the same kind of unit, not a density, when a count meets a weight", () => {
+    const markup = markupOf("/recipes/[id], counted against weighed");
+
+    expect(markup).toContain("counted in one place");
+    expect(markup).not.toContain("density");
   });
 
   it("shows where an imported recipe came from as text, never as a link", () => {
