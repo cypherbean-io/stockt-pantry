@@ -74,7 +74,10 @@ test, so single-file iteration on the matching engine stays fast.
   unset means signup is disabled, not unguarded. Joining an existing household ignores it
   and goes through a single-use invite.
 - Ingredient catalog is scoped **per household**, not global — two households can name
-  ingredients independently; there is no shared/cross-household catalog table.
+  ingredients independently; there is no shared/cross-household catalog table. Within one,
+  names ignore case and repeated spaces: the unique index is on `lower(name)`, lookups
+  compare with SQL `lower()`, and what the pantry and recipe forms must agree on about an
+  ingredient lives in `src/lib/ingredient.ts`.
 - Matching engine (recipe-makeable / shopping-list logic) is pure logic with no DB
   dependency — keep it that way so it stays exhaustively unit-testable (see SPEC.md §5).
 - Recipe import is a two-phase flow: fetch+parse (server-side, nothing persisted) →
@@ -148,8 +151,7 @@ test, so single-file iteration on the matching engine stays fast.
   it** — Next's default error handler prints whatever escapes, cause chain included. So
   `src/db/redact.ts` converts every driver error into a fresh `Error` carrying only the
   SQLSTATE and constraint name, and drops the original rather than attaching it as
-  `cause`; `queries/auth.ts`, `queries/recipes.ts` and `queries/ingredients.ts` route
-  through it. Any new query that binds a secret or tenant content must do the same.
+  `cause`; every query in `src/db/queries/` goes through it, and any new one must too.
 - Tests that need Postgres are named `*.db.test.ts`. That suffix, not the directory, is
   what routes a file to the Docker-backed Vitest project — `src/db/validate.test.ts` is
   pure and must stay in the fast one.
@@ -159,6 +161,12 @@ test, so single-file iteration on the matching engine stays fast.
   action, `requireScope()` from `src/lib/auth/session.ts`. `unsafeHouseholdScopeFromId`
   should keep exactly two callers: `scopeForSession`, and tests.
 
+- React resets a form after **every** answer from its action, refusals included, and the
+  reset moves a controlled `<select>` without telling React (facebook/react#30580). The
+  list then shows, and submits, something the user never chose, while state still holds
+  what they did. A form that keeps its values cancels the reset with `onReset` — see
+  `recipe-form.tsx` and `add-item-form.tsx`. Only a browser shows this, so it is
+  `e2e/forms.spec.ts` that covers it.
 - No fallback HTML scraping for recipe import — if a page has no `schema.org/Recipe`
   JSON-LD block, the import fails explicitly. Don't add scraping heuristics; this was a
   deliberate v1 scope cut (SPEC.md §3 Alternatives rejected).

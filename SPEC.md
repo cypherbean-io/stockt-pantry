@@ -123,8 +123,9 @@ It is still a single `<nav aria-label="Primary">`, rendered once in the header.
   - The shelf sits under the header, with "See the whole pantry · N items".
   - Each bucket keeps its badge heading and section id.
   - Recipes are cards: name, servings, meter and counts. A card adds "Buy …" for missing
-    or short lines, and "Can't verify … — add a density" (linking to `/pantry`) for
-    unresolved ones.
+    or short lines, and "Can't verify …" for unresolved ones, linking to `/pantry` with
+    what would settle it: "add a density", or "change its unit" for a count against a
+    weight or a volume.
 - **`/recipes/[id]`:** the meter sits above the match table.
 - **`/pantry`:** the shelf (stocked jars only, limit 6) sits above the rows.
 - **Primitives:** pill badges, a mono uppercase eyebrow for section headings, a heavier

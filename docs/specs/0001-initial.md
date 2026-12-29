@@ -102,6 +102,10 @@ Ingredient catalog is scoped per household rather than global, trading some dupl
 across households for zero cross-household coupling — simpler isolation story, and
 matches "self-hosted, small number of households" scale.
 
+> **Amended 2026-12-29.** Within a household, names are compared without case or repeated
+> spaces. "Flour" on the shelf and "flour" in a recipe were two entries, and the recipe
+> reported it missing with the shelf full of it.
+
 ### Matching algorithm
 
 For a recipe at serving scale `s` (default 1.0 = base_servings):
@@ -123,6 +127,14 @@ For a recipe at serving scale `s` (default 1.0 = base_servings):
    "missing"/"short"/"unresolved" line makes it not-makeable, but the UI distinguishes
    the three so the user knows whether buying something would fix it (missing/short) or
    the data itself is insufficient (unresolved).
+
+> **Amended 2026-12-29.**
+>
+> - Step 3: a count against a weight or a volume is unresolved too, and a density does not
+>   help. The line says so, and asks for one of the two units to be changed.
+> - Step 4: within 1.5% of `required` is enough. Amounts are typed and converted, so what
+>   is exactly enough is rarely equal: a third of a cup typed as 0.33 is 1% under, and
+>   three servings of 0.1 kg come to 0.30000000000000004. Both were reported short.
 
 Shopping list = every line that is missing or short, with its shortfall quantity in the
 recipe's original unit.
