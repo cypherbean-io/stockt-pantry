@@ -209,8 +209,7 @@ const SCREENS: ReadonlyArray<readonly [string, ReactElement]> = [
       catalog={CATALOG.map((name, index) => ({ id: `ingredient-${index}`, name }))}
     />,
   ],
-  // An empty catalog opens the add form on "new ingredient", which is the
-  // branch that draws the name and density fields.
+  // Nothing on the shelf and nothing in the catalog: what a new household sees.
   ["/pantry, empty", <PantryScreen key="empty" items={[]} shelf={NO_SHELF} catalog={[]} />],
   [
     "/household",
@@ -691,6 +690,17 @@ describe("/pantry", () => {
   const markup = markupOf("/pantry");
   const inputs = openingTags(markup, ["input"]);
 
+  it("opens the add form on a new ingredient, so an amount alone cannot replace the first one listed", () => {
+    const picker = /<select id="ingredientId"[\s\S]*?<\/select>/.exec(markup)?.[0] ?? "";
+    const chosen = openingTags(picker, ["option"]).filter((tag) => /\sselected=/.test(tag.attributes));
+
+    expect(chosen.map((tag) => attribute(tag, "value"))).toEqual(["new"]);
+    // The name is what the browser then refuses to send the form without.
+    expect(
+      inputs.find((tag) => attribute(tag, "name") === "ingredientName")?.attributes,
+    ).toMatch(/\srequired=/);
+  });
+
   it("puts what the household has on the shelf", () => {
     expect(markup).toContain('aria-label="On the shelf"');
     for (const item of PANTRY.slice(0, 6)) {
@@ -713,8 +723,10 @@ describe("/pantry", () => {
   it("starts each row's density from the one its entry already has", () => {
     // Blank for an entry with none: blank is what clears it, so an empty field
     // has to mean "none" both ways.
+    // The add form's own density field is not a row's, so it is left out by id.
     const densities = inputs
       .filter((tag) => attribute(tag, "name") === "densityGPerMl")
+      .filter((tag) => attribute(tag, "id") !== "densityGPerMl")
       .map((tag) => [attribute(tag, "id"), attribute(tag, "value")]);
 
     expect(densities).toEqual(

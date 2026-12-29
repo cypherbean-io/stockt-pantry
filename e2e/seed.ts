@@ -116,7 +116,7 @@ export async function addPantryItem(
     .locator("form")
     .filter({ has: page.getByRole("button", { name: "Save to pantry" }) });
 
-  // An empty catalog preselects this; a populated one preselects its first entry.
+  // Where the form opens anyway; chosen so this does not depend on that.
   await form
     .getByLabel("Ingredient", { exact: true })
     .selectOption({ label: "Add a new ingredient…" });

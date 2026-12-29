@@ -37,10 +37,11 @@ import { MAX_SERVINGS, type RecipeFormValues } from "@/lib/recipes/form";
  *
  * The inputs are controlled rather than uncontrolled: React resets a form after
  * its action runs, and a validation error that emptied a half-written recipe
- * would be worse than the error. That also means the seed from `initial` or
- * `editing` is read once, at mount — the import page gives this component a
- * `key` per import so a second one starts over rather than merging into the
- * first.
+ * would be worse than the error. Controlled is enough for a text input and not
+ * for a `<select>`, so the form cancels that reset as well — see `onReset`. That
+ * also means the seed from `initial` or `editing` is read once, at mount — the
+ * import page gives this component a `key` per import so a second one starts
+ * over rather than merging into the first.
  */
 
 const UNIT_OPTIONS = Object.entries(UNITS).map(([id, unit]) => ({ id, label: unit.name }));
@@ -152,7 +153,15 @@ export function RecipeForm({
   const errorFor = (field: string) => state?.fieldErrors?.[field];
 
   return (
-    <form action={action} className="flex flex-col gap-6">
+    <form
+      action={action}
+      // A reset puts a controlled <select> back on its default option without
+      // telling React (facebook/react#30580), so a save that was refused came
+      // back with the units changed, and saving again stored them. Every value
+      // here is already in state, so there is nothing for a reset to do.
+      onReset={(event) => event.preventDefault()}
+      className="flex flex-col gap-6"
+    >
       <FormMessage message={state?.message} />
 
       {/* The page an import came from, so the saved recipe records it
