@@ -241,6 +241,11 @@ describe("ingredient catalog", () => {
     expect((await findIngredientByName(scopeB, "Flour"))?.id).toBe(beta.ingredientId);
   });
 
+  it("keeps a lookup that ignores case inside its own household", async () => {
+    expect((await findIngredientByName(scopeA, "FLOUR"))?.id).toBe(alpha.ingredientId);
+    expect((await findIngredientByName(scopeB, "flour"))?.id).toBe(beta.ingredientId);
+  });
+
   it("finds nothing by a name only another household uses", async () => {
     await createIngredient(scopeB, { name: "Semolina" });
 
@@ -255,8 +260,8 @@ describe("ingredient catalog", () => {
   });
 
   it("returns its own entry rather than the other household's identical one", async () => {
-    // The unique constraint is on (household_id, name), so "already taken" is
-    // a per-household question. Resolving it against the wrong household would
+    // The unique index leads with household_id, so "already taken" is a
+    // per-household question. Resolving it against the wrong household would
     // hand a caller a catalog id it must never see.
     const entry = await findOrCreateIngredient(scopeA, { name: "Flour" });
 

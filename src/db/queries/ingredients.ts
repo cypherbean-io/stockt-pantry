@@ -1,4 +1,4 @@
-import { asc, eq, ilike } from "drizzle-orm";
+import { asc, eq, ilike, sql } from "drizzle-orm";
 
 import { getDb } from "../client";
 import { guarded } from "../redact";
@@ -53,11 +53,13 @@ export async function findIngredientById(
 }
 
 /**
- * Exact-name lookup, matching `ingredient_household_name_unique`.
+ * Whole-name lookup, matching `ingredient_household_name_unique`.
  *
  * Distinct from `searchIngredients` below: this answers "does this household
- * already have this entry", which is a question about the constraint, so it
- * compares the way the constraint does — case-sensitively, no wildcards.
+ * already have this entry", which is a question about the index, so it compares
+ * the way the index does — ignoring case, no wildcards. Both sides are lowered
+ * by Postgres rather than one of them in JS, because the two disagree on a few
+ * codepoints; `lowered` in `queries/auth.ts` does the same for an address.
  */
 export async function findIngredientByName(
   scope: HouseholdScope,
@@ -67,7 +69,7 @@ export async function findIngredientByName(
     getDb()
       .select()
       .from(ingredient)
-      .where(ownedBy(scope, ingredient, eq(ingredient.name, name)))
+      .where(ownedBy(scope, ingredient, sql`lower(${ingredient.name}) = lower(${name}::text)`))
       .limit(1),
   );
   return rows[0];
@@ -126,14 +128,19 @@ export async function createIngredient(
  * Adding something to the pantry — or resolving a recipe line's ingredient —
  * is one user action, so this is one operation rather than a check the caller
  * does first: `insert ... on conflict do nothing` settles the race with a
- * concurrent add of the same name inside Postgres, where the unique constraint
+ * concurrent add of the same name inside Postgres, where the unique index
  * already is. Without it the loser of that race gets SQLSTATE 23505, and a
  * driver error out of here would carry the bound values into a log
  * (CLAUDE.md) — `guarded` is what stops that.
  *
- * An existing entry is returned untouched, density included. Changing a density
- * is `setIngredientDensity`'s job, done deliberately from the entry's own row;
- * quietly overwriting it here would make typing a known name do it too.
+ * The conflict names no target because Drizzle only takes columns there and
+ * the index is on an expression. The table's other unique keys all include a
+ * random id, so the name is the only thing that can conflict.
+ *
+ * An existing entry is returned untouched, spelling and density included.
+ * Changing a density is `setIngredientDensity`'s job, done deliberately from
+ * the entry's own row; quietly overwriting it here would make typing a known
+ * name do it too.
  */
 export async function findOrCreateIngredient(
   scope: HouseholdScope,
@@ -145,7 +152,7 @@ export async function findOrCreateIngredient(
     getDb()
       .insert(ingredient)
       .values({ householdId: scope.householdId, name: values.name, densityGPerMl })
-      .onConflictDoNothing({ target: [ingredient.householdId, ingredient.name] })
+      .onConflictDoNothing()
       .returning(),
   );
 

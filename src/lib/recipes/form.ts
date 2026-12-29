@@ -1,3 +1,4 @@
+import { tidyIngredientName } from "@/lib/ingredient";
 import { isUnitKey, type UnitKey } from "@/lib/matching/units";
 
 /**
@@ -165,17 +166,17 @@ function parseLine(
   errors: Record<string, string>,
 ): DraftLine | undefined {
   const key = `line-${index}`;
-  const trimmedName = name.trim();
+  const tidiedName = tidyIngredientName(name);
 
-  if (trimmedName === "") {
+  if (tidiedName === "") {
     errors[key] = "Give this ingredient a name.";
     return undefined;
   }
-  if (trimmedName.length > MAX_NAME_LENGTH) {
+  if (tidiedName.length > MAX_NAME_LENGTH) {
     errors[key] = `That ingredient name is too long (${MAX_NAME_LENGTH} characters at most).`;
     return undefined;
   }
-  if (CONTROL_CHARS.test(trimmedName)) {
+  if (CONTROL_CHARS.test(tidiedName)) {
     // Caught here rather than left to Postgres: the catalog rows for the other
     // lines commit in their own transactions before the recipe insert runs, so
     // a name the database refuses would leave those behind.
@@ -187,7 +188,7 @@ function parseLine(
   // `lower()` disagrees with JS on a few codepoints. The unique constraint on
   // (recipe_id, ingredient_id) is what actually enforces this; catching the
   // ordinary case here turns a SQLSTATE into something the form can point at.
-  const fingerprint = trimmedName.toLowerCase();
+  const fingerprint = tidiedName.toLowerCase();
   if (seen.has(fingerprint)) {
     errors[key] = "This ingredient is already on the list.";
     return undefined;
@@ -211,7 +212,7 @@ function parseLine(
   const trimmedDensity = density.trim();
   if (trimmedDensity === "") {
     seen.add(fingerprint);
-    return { name: trimmedName, quantity: parsedQuantity, unitId };
+    return { name: tidiedName, quantity: parsedQuantity, unitId };
   }
 
   const parsedDensity = Number(trimmedDensity);
@@ -226,7 +227,7 @@ function parseLine(
 
   seen.add(fingerprint);
   return {
-    name: trimmedName,
+    name: tidiedName,
     quantity: parsedQuantity,
     unitId,
     densityGPerMl: parsedDensity,

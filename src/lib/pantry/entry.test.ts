@@ -96,6 +96,17 @@ describe("parsePantryEntry, choosing the ingredient", () => {
     expect(parsed.ok && parsed.value.ingredient).toEqual({ kind: "new", name: "Rolled oats" });
   });
 
+  it.each([
+    ["two spaces", "Rolled  oats"],
+    ["a non-breaking space, as copied off a web page", "Rolled\u00a0oats"],
+    ["a tab, as copied out of a spreadsheet", "Rolled\toats"],
+  ])("reads %s inside a name as one space", (_label, typed) => {
+    // They look the same on screen, so they have to be the same ingredient.
+    const parsed = parsePantryEntry(newEntry({ ingredientName: typed }));
+
+    expect(parsed.ok && parsed.value.ingredient).toEqual({ kind: "new", name: "Rolled oats" });
+  });
+
   it("rejects a name carrying a NUL, which Postgres cannot store in a text column", () => {
     // SQLSTATE 22021 rejects the whole statement, so this would escape as a 500
     // from a form rather than as a field error.

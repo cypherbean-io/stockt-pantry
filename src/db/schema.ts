@@ -10,6 +10,7 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
   type PgColumn,
 } from "drizzle-orm/pg-core";
@@ -251,7 +252,15 @@ export const ingredient = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
-    unique("ingredient_household_name_unique").on(table.householdId, table.name),
+    // On `lower(name)`: "Flour" on the shelf and "flour" in a recipe have to be
+    // one entry, or the recipe reports missing what the household holds. The
+    // spelling stored is whichever came first. An index because Postgres takes
+    // an expression in one and not in a constraint; it keeps the constraint's
+    // name, which is what a redacted error quotes (`redact.ts`).
+    uniqueIndex("ingredient_household_name_unique").on(
+      table.householdId,
+      sql`lower(${table.name})`,
+    ),
     // Target of the composite foreign keys below.
     unique("ingredient_household_id_unique").on(table.householdId, table.id),
     check("ingredient_density_positive", positiveFinite(table.densityGPerMl)),
