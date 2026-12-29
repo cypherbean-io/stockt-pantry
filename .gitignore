@@ -28,3 +28,6 @@ coverage/
 e2e/.auth/
 playwright-report/
 test-results/
+
+# --- Claude Code (added by init-claude-repo.sh) ---
+.mcp.local.json

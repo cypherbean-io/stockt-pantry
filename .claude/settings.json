@@ -25,7 +25,41 @@
       "Edit(~/.git/hooks/**)",
       "Bash(sudo *)",
       "Bash(su *)",
-      "Bash(chmod 777 *)"
+      "Bash(chmod 777 *)",
+      "Read(~/.config/gcloud/**)",
+      "Read(~/.azure/**)",
+      "Read(~/.kube/**)",
+      "Read(~/.docker/config.json)",
+      "Read(~/.git-credentials)",
+      "Read(~/.gnupg/**)",
+      "Read(~/.netrc)",
+      "Read(~/.npmrc)",
+      "Read(~/.pypirc)",
+      "Read(.env.local)",
+      "Read(.env.*.local)",
+      "Read(.env.production)",
+      "Read(.env.prod)",
+      "Read(.env.staging)",
+      "Read(.env.stage)",
+      "Read(secrets/**)",
+      "Read(*.pem)",
+      "Read(*.key)",
+      "Read(*.p12)",
+      "Edit(~/.bash_profile)",
+      "Edit(~/.bash_login)",
+      "Edit(~/.zshrc)",
+      "Edit(~/.zprofile)",
+      "Edit(~/.zshenv)",
+      "Edit(~/.local/bin/**)",
+      "Edit(~/bin/**)",
+      "Edit(~/.nvm/**)",
+      "Edit(//**/.git/hooks/**)",
+      "Edit(//**/.git/config)",
+      "mcp__github__merge_pull_request",
+      "mcp__github__enable_pr_auto_merge",
+      "mcp__github__push_files",
+      "mcp__github__create_or_update_file",
+      "mcp__github__delete_file"
     ],
     "allow": [
       "Bash(git status)",
@@ -39,7 +73,20 @@
       "Bash(pytest *)",
       "Bash(rg *)",
       "Bash(fd *)",
-      "Bash(tree *)"
+      "Bash(tree *)",
+      "Bash(npm test *)",
+      "Bash(npm run build *)",
+      "Bash(uv run pytest *)",
+      "Bash(ruff check *)",
+      "Bash(ruff format *)",
+      "Bash(mypy *)",
+      "Bash(go test *)",
+      "Bash(go vet *)",
+      "Bash(go build *)",
+      "Bash(cargo test *)",
+      "Bash(cargo check *)",
+      "Bash(cargo clippy *)",
+      "Bash(cargo build *)"
     ],
     "ask": [
       "Bash(git push *)",
@@ -49,7 +96,23 @@
       "Bash(gh release:*)",
       "Bash(gh repo delete:*)",
       "Bash(curl *)",
-      "Bash(wget *)"
+      "Bash(wget *)",
+      "Edit(//**/.claude/settings*.json)",
+      "Edit(//**/.claude/hooks/**)",
+      "Edit(//**/.claude/stop-checks)",
+      "Edit(//**/.claude/scaffold-manifest)",
+      "Edit(//**/.gitleaksignore)",
+      "Edit(//**/.gitleaks.toml)",
+      "Edit(//**/.mcp.json)",
+      "Edit(//**/CODEOWNERS)",
+      "Bash(docker push *)",
+      "Bash(docker * push)",
+      "Bash(docker * push *)",
+      "Bash(docker * --push)",
+      "Bash(docker * --push *)",
+      "Bash(gh pr merge *)",
+      "Bash(gh release *)",
+      "Bash(gh repo delete *)"
     ]
   },
   "hooks": {
@@ -75,6 +138,34 @@
             "timeout": 15
           }
         ]
+      },
+      {
+        "matcher": "Read|Grep",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/bin/bash",
+            "args": [
+              "${CLAUDE_PROJECT_DIR}/.claude/hooks/protect-reads.sh"
+            ],
+            "timeout": 15,
+            "onFailure": "block"
+          }
+        ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/bin/bash",
+            "args": [
+              "${CLAUDE_PROJECT_DIR}/.claude/hooks/scan-secrets.sh"
+            ],
+            "timeout": 120,
+            "onFailure": "block"
+          }
+        ]
       }
     ],
     "PostToolUse": [
@@ -87,6 +178,35 @@
           }
         ]
       }
+    ],
+    "SessionStart": [
+      {
+        "matcher": "startup|resume",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/bin/bash",
+            "args": [
+              "${CLAUDE_PROJECT_DIR}/.claude/hooks/session-start.sh"
+            ],
+            "timeout": 600
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/bin/bash",
+            "args": [
+              "${CLAUDE_PROJECT_DIR}/.claude/hooks/stop-check.sh"
+            ],
+            "timeout": 600
+          }
+        ]
+      }
     ]
   },
   "enabledPlugins": {
@@ -95,5 +215,6 @@
   "env": {
     "SECURITY_REVIEW_MODEL": "claude-opus-5",
     "SG_AGENTIC_MODEL": "claude-opus-5"
-  }
+  },
+  "plansDirectory": "./plans"
 }

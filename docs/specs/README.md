@@ -1,7 +1,8 @@
 # Spec archive
 
-`SPEC.md` at the repo root holds **one** spec: the work currently in flight. When that
-work ships, move it here and start the next one:
+`SPEC.md` at the repo root holds **one** spec: the work currently in flight. When its
+Final slice is ticked (every item verified, the report at the end of the file), move it
+here and start the next one:
 
 ```bash
 git mv SPEC.md docs/specs/0004-rate-limiting.md
