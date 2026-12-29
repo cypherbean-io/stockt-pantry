@@ -55,29 +55,33 @@ export type InviteListing = InviteSummary & { readonly status: InviteStatus };
  * a thing a pure component can produce.
  */
 export async function listInvites(scope: HouseholdScope): Promise<InviteListing[]> {
-  return getDb()
-    .select({
-      ...inviteColumns,
-      status: sql<InviteStatus>`case
-        when ${invite.usedAt} is not null then 'used'
-        when ${invite.expiresAt} <= now() then 'expired'
-        else 'open'
-      end`,
-    })
-    .from(invite)
-    .where(ownedBy(scope, invite))
-    .orderBy(desc(invite.createdAt));
+  return guarded(LABEL, () =>
+    getDb()
+      .select({
+        ...inviteColumns,
+        status: sql<InviteStatus>`case
+          when ${invite.usedAt} is not null then 'used'
+          when ${invite.expiresAt} <= now() then 'expired'
+          else 'open'
+        end`,
+      })
+      .from(invite)
+      .where(ownedBy(scope, invite))
+      .orderBy(desc(invite.createdAt)),
+  );
 }
 
 export async function findInviteById(
   scope: HouseholdScope,
   id: string,
 ): Promise<InviteSummary | undefined> {
-  const rows = await getDb()
-    .select(inviteColumns)
-    .from(invite)
-    .where(ownedBy(scope, invite, eq(invite.id, id)))
-    .limit(1);
+  const rows = await guarded(LABEL, () =>
+    getDb()
+      .select(inviteColumns)
+      .from(invite)
+      .where(ownedBy(scope, invite, eq(invite.id, id)))
+      .limit(1),
+  );
   return rows[0];
 }
 

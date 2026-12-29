@@ -1,6 +1,7 @@
 import { asc, eq } from "drizzle-orm";
 
 import { getDb } from "../client";
+import { guarded } from "../redact";
 import { ingredient, pantryItem, type PantryItemRow } from "../schema";
 import { ownedBy, type HouseholdScope } from "../scope";
 import { assertPositiveQuantity } from "../validate";
@@ -13,7 +14,14 @@ import type { UnitKey } from "@/lib/matching/units";
  * than throwing. A caller acting on another household's id is not an error
  * condition to surface — it should look exactly like acting on an id that does
  * not exist, so the response cannot be used to probe for which ids are real.
+ *
+ * Every query is wrapped in `guarded`, the ones that bind nothing but an id
+ * included. Nothing between here and Next's error handler catches a driver
+ * error, and Drizzle's quotes the statement and what was bound to it: here, what
+ * a household has and how much of it, which SPEC.md §4 keeps out of the logs.
  */
+
+const LABEL = "Pantry query";
 
 export type PantryEntry = {
   readonly ingredientId: string;
@@ -22,22 +30,26 @@ export type PantryEntry = {
 };
 
 export async function listPantryItems(scope: HouseholdScope): Promise<PantryItemRow[]> {
-  return getDb()
-    .select()
-    .from(pantryItem)
-    .where(ownedBy(scope, pantryItem))
-    .orderBy(asc(pantryItem.createdAt));
+  return guarded(LABEL, () =>
+    getDb()
+      .select()
+      .from(pantryItem)
+      .where(ownedBy(scope, pantryItem))
+      .orderBy(asc(pantryItem.createdAt)),
+  );
 }
 
 export async function findPantryItemById(
   scope: HouseholdScope,
   id: string,
 ): Promise<PantryItemRow | undefined> {
-  const rows = await getDb()
-    .select()
-    .from(pantryItem)
-    .where(ownedBy(scope, pantryItem, eq(pantryItem.id, id)))
-    .limit(1);
+  const rows = await guarded(LABEL, () =>
+    getDb()
+      .select()
+      .from(pantryItem)
+      .where(ownedBy(scope, pantryItem, eq(pantryItem.id, id)))
+      .limit(1),
+  );
   return rows[0];
 }
 
@@ -53,13 +65,14 @@ export async function listPantryWithIngredients(scope: HouseholdScope): Promise<
     readonly ingredient: typeof ingredient.$inferSelect;
   }[]
 > {
-  const rows = await getDb()
-    .select({ item: pantryItem, ingredient })
-    .from(pantryItem)
-    .innerJoin(ingredient, eq(ingredient.id, pantryItem.ingredientId))
-    .where(ownedBy(scope, pantryItem, ownedBy(scope, ingredient)))
-    .orderBy(asc(ingredient.name));
-  return rows;
+  return guarded(LABEL, () =>
+    getDb()
+      .select({ item: pantryItem, ingredient })
+      .from(pantryItem)
+      .innerJoin(ingredient, eq(ingredient.id, pantryItem.ingredientId))
+      .where(ownedBy(scope, pantryItem, ownedBy(scope, ingredient)))
+      .orderBy(asc(ingredient.name)),
+  );
 }
 
 /**
@@ -71,21 +84,24 @@ export async function setPantryEntry(
   scope: HouseholdScope,
   entry: PantryEntry,
 ): Promise<PantryItemRow> {
+  // Outside the guard, as in `createIngredient`: this message is worth showing.
   const quantity = assertPositiveQuantity(entry.quantity, "Quantity");
 
-  const rows = await getDb()
-    .insert(pantryItem)
-    .values({
-      householdId: scope.householdId,
-      ingredientId: entry.ingredientId,
-      quantity,
-      unitId: entry.unitId,
-    })
-    .onConflictDoUpdate({
-      target: [pantryItem.householdId, pantryItem.ingredientId],
-      set: { quantity, unitId: entry.unitId },
-    })
-    .returning();
+  const rows = await guarded(LABEL, () =>
+    getDb()
+      .insert(pantryItem)
+      .values({
+        householdId: scope.householdId,
+        ingredientId: entry.ingredientId,
+        quantity,
+        unitId: entry.unitId,
+      })
+      .onConflictDoUpdate({
+        target: [pantryItem.householdId, pantryItem.ingredientId],
+        set: { quantity, unitId: entry.unitId },
+      })
+      .returning(),
+  );
 
   const saved = rows[0];
   if (saved === undefined) {
@@ -98,22 +114,28 @@ export async function setPantryEntry(
 export async function setPantryQuantity(
   scope: HouseholdScope,
   id: string,
-  quantity: number,
+  value: number,
   unitId: UnitKey,
 ): Promise<PantryItemRow | undefined> {
-  const rows = await getDb()
-    .update(pantryItem)
-    .set({ quantity: assertPositiveQuantity(quantity, "Quantity"), unitId })
-    .where(ownedBy(scope, pantryItem, eq(pantryItem.id, id)))
-    .returning();
+  const quantity = assertPositiveQuantity(value, "Quantity");
+
+  const rows = await guarded(LABEL, () =>
+    getDb()
+      .update(pantryItem)
+      .set({ quantity, unitId })
+      .where(ownedBy(scope, pantryItem, eq(pantryItem.id, id)))
+      .returning(),
+  );
   return rows[0];
 }
 
 /** Returns whether a row was removed. False for another household's id. */
 export async function deletePantryItem(scope: HouseholdScope, id: string): Promise<boolean> {
-  const rows = await getDb()
-    .delete(pantryItem)
-    .where(ownedBy(scope, pantryItem, eq(pantryItem.id, id)))
-    .returning({ id: pantryItem.id });
+  const rows = await guarded(LABEL, () =>
+    getDb()
+      .delete(pantryItem)
+      .where(ownedBy(scope, pantryItem, eq(pantryItem.id, id)))
+      .returning({ id: pantryItem.id }),
+  );
   return rows.length > 0;
 }

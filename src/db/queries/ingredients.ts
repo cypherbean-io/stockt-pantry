@@ -11,9 +11,9 @@ import { assertOptionalDensity } from "../validate";
  * cross-household catalog). Every function here takes the scope first and
  * builds its `where` clause with `ownedBy`.
  *
- * The queries that bind a caller-supplied *name* are wrapped in `guarded`.
- * Drizzle's error message quotes the bound parameters, and an ingredient name
- * is pantry/recipe content — which SPEC.md §4 keeps out of the logs.
+ * Every query is wrapped in `guarded`. Drizzle's error message quotes the bound
+ * parameters, and an ingredient name is pantry/recipe content — which SPEC.md §4
+ * keeps out of the logs.
  */
 
 const LABEL = "Ingredient query";
@@ -44,11 +44,13 @@ export async function findIngredientById(
   scope: HouseholdScope,
   id: string,
 ): Promise<IngredientRow | undefined> {
-  const rows = await getDb()
-    .select()
-    .from(ingredient)
-    .where(ownedBy(scope, ingredient, eq(ingredient.id, id)))
-    .limit(1);
+  const rows = await guarded(LABEL, () =>
+    getDb()
+      .select()
+      .from(ingredient)
+      .where(ownedBy(scope, ingredient, eq(ingredient.id, id)))
+      .limit(1),
+  );
   return rows[0];
 }
 

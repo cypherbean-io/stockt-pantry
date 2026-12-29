@@ -1,3 +1,5 @@
+import { inspect } from "node:util";
+
 import { eq, sql } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 
@@ -66,6 +68,26 @@ async function rejection(query: Promise<unknown>): Promise<PostgresError> {
   } catch (error) {
     const cause = (error as { cause?: unknown }).cause;
     return (cause ?? error) as PostgresError;
+  }
+  throw new Error("Expected the query to be rejected, but it succeeded");
+}
+
+/**
+ * Not an id, which Postgres refuses to compare with one (SQLSTATE 22P02): the
+ * cheapest way to provoke a driver error. The parsers stop it long before a
+ * query does, and `unsafeHouseholdScopeFromId` checks the shape of a household
+ * id — hence the cast, which is the point of these tests rather than a shortcut
+ * in them.
+ */
+const MALFORMED = "DIGEST-MARKER-NOT-A-UUID";
+const malformedScope = { householdId: MALFORMED } as unknown as HouseholdScope;
+
+/** The escaped message, not the driver error `rejection` unwraps to. */
+async function escapedMessage(query: Promise<unknown>): Promise<string> {
+  try {
+    await query;
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
   }
   throw new Error("Expected the query to be rejected, but it succeeded");
 }
@@ -171,25 +193,7 @@ describe("household and members", () => {
    * `DrizzleQueryError` is the same as logging it, because Next's default
    * error handler prints whatever escapes — and it stringifies as
    * `Failed query: <sql>\nparams: <bound values>`.
-   *
-   * A malformed uuid is the cheapest way to provoke one (SQLSTATE 22P02).
-   * Reaching it means bypassing `unsafeHouseholdScopeFromId`, which validates
-   * the shape — hence the cast, which is the point of the test rather than a
-   * shortcut in it.
    */
-  const MALFORMED = "DIGEST-MARKER-NOT-A-UUID";
-  const malformedScope = { householdId: MALFORMED } as unknown as HouseholdScope;
-
-  /** The escaped message, not the driver error `rejection` unwraps to. */
-  async function escapedMessage(query: Promise<unknown>): Promise<string> {
-    try {
-      await query;
-    } catch (error) {
-      return error instanceof Error ? error.message : String(error);
-    }
-    throw new Error("Expected the query to be rejected, but it succeeded");
-  }
-
   it.each([
     ["findHousehold", () => findHousehold(malformedScope)],
     ["listMembers", () => listMembers(malformedScope)],
@@ -362,11 +366,14 @@ describe("pantry items", () => {
   });
 
   it("cannot stock another household's ingredient", async () => {
-    const error = await rejection(
+    // Read off the message because that is all that leaves the query: the
+    // driver's error, whose `code` this used to check, also carries the amount.
+    const message = await escapedMessage(
       setPantryEntry(scopeA, { ingredientId: beta.ingredientId, quantity: 1, unitId: "g" }),
     );
 
-    expect(error.code).toBe(FOREIGN_KEY_VIOLATION);
+    expect(message).toContain(FOREIGN_KEY_VIOLATION);
+    expect(message).toContain("pantry_item_household_ingredient_fk");
   });
 
   it("upserting its own entry leaves the other household's identical entry alone", async () => {
@@ -1072,5 +1079,53 @@ describe("scope construction", () => {
 
   it("refuses to build a scope from an empty string", () => {
     expect(() => unsafeHouseholdScopeFromId("")).toThrow(/household id/i);
+  });
+});
+
+describe("what a rejected query leaves in the log", () => {
+  /**
+   * CLAUDE.md: Next prints whatever escapes a page or an action, and a
+   * `DrizzleQueryError` prints as the statement and every value bound to it. So
+   * what a household has on its shelf would be in the server's log after any
+   * failure here, a dropped connection included.
+   */
+  it.each<[string, () => Promise<unknown>]>([
+    ["listPantryItems", () => listPantryItems(malformedScope)],
+    ["listPantryWithIngredients", () => listPantryWithIngredients(malformedScope)],
+    ["findPantryItemById", () => findPantryItemById(scopeA, MALFORMED)],
+    [
+      "setPantryEntry",
+      () => setPantryEntry(scopeA, { ingredientId: MALFORMED, quantity: 1, unitId: "g" }),
+    ],
+    ["setPantryQuantity", () => setPantryQuantity(scopeA, MALFORMED, 1, "g")],
+    ["deletePantryItem", () => deletePantryItem(scopeA, MALFORMED)],
+    ["findIngredientById", () => findIngredientById(scopeA, MALFORMED)],
+    ["listRecipes", () => listRecipes(malformedScope)],
+    ["listInvites", () => listInvites(malformedScope)],
+    ["findInviteById", () => findInviteById(scopeA, MALFORMED)],
+  ])("is not the statement or its parameters, from %s", async (_name, run) => {
+    const message = await escapedMessage(run());
+
+    expect(message).not.toContain(MALFORMED);
+    expect(message).not.toContain("params:");
+    expect(message).not.toContain("Failed query");
+    // Enough to tell what went wrong still has to come out.
+    expect(message).toContain("22P02");
+  });
+
+  it("is not the reason with the values in it either", async () => {
+    // Node prints an error's whole `cause` chain, and the driver's own message
+    // quotes the value it could not read.
+    const error = await deletePantryItem(scopeA, MALFORMED).catch((thrown: unknown) => thrown);
+
+    expect(inspect(error, { depth: null })).not.toContain(MALFORMED);
+  });
+
+  it("still says what is wrong with a quantity the app itself refuses", async () => {
+    const message = await escapedMessage(
+      setPantryEntry(scopeA, { ingredientId: alpha.ingredientId, quantity: 0, unitId: "g" }),
+    );
+
+    expect(message).toMatch(/Quantity must be a finite quantity/);
   });
 });
