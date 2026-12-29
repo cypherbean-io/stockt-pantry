@@ -734,6 +734,40 @@ describe("/recipes/[id]/edit", () => {
   );
 });
 
+describe("/recipes/import, the review", () => {
+  /** What the screen asks about a line the page's text came out as. */
+  function warningOn(line: Partial<ImportDraft["lines"][number]>): string | undefined {
+    const read = { raw: "200 g butter", name: "butter", quantity: "200", unitId: "g" } as const;
+    const markup = renderToStaticMarkup(
+      <RecipeForm
+        catalog={CATALOG}
+        initial={{ ...DRAFT, lines: [{ ...read, confidence: "high", fromCatalog: false, ...line }] }}
+      />,
+    );
+    return markup.match(/<p role="alert"[^>]*>.*?<span>(.*?)<\/span>/)?.[1];
+  }
+
+  it("asks nothing about a line that read cleanly", () => {
+    expect(warningOn({})).toBeUndefined();
+  });
+
+  it.each(["medium", "low"] as const)("asks for a look at a line read with %s confidence", (confidence) => {
+    expect(warningOn({ confidence })).toMatch(/did not read cleanly/);
+  });
+
+  it("asks for the total to be checked on a line it added up", () => {
+    expect(warningOn({ confidence: "low", repeated: "added" })).toMatch(
+      /lists this more than once.*added together.*Check the total/,
+    );
+  });
+
+  it("says what to do about a line it could not add to the one above", () => {
+    expect(warningOn({ confidence: "low", repeated: "kept" })).toMatch(
+      /already listed above.*Put the total on one line and remove the other/,
+    );
+  });
+});
+
 describe("/pantry", () => {
   const markup = markupOf("/pantry");
   const inputs = openingTags(markup, ["input"]);

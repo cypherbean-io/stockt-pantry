@@ -37,6 +37,15 @@ describe("parseIngredientLine", () => {
     expect(line.name).toBe("vanilla extract");
   });
 
+  it("reads a fraction written with the fraction slash", () => {
+    // What `&frasl;` stands for, and what some sites print instead of "/".
+    expect(parseIngredientLine("1 1\u20442 cups milk")).toMatchObject({
+      quantity: 1.5,
+      unit: UNITS.cup,
+      name: "milk",
+    });
+  });
+
   it("reads a mixed number written with a unicode fraction", () => {
     expect(parseIngredientLine("2¼ cups flour").quantity).toBe(2.25);
   });
@@ -102,6 +111,43 @@ describe("parseIngredientLine", () => {
     expect(line.unit).toBe(UNITS.count);
     expect(line.name).toBe("cloves garlic");
     expect(line.confidence).toBe("medium");
+  });
+
+  it.each([
+    ["1 cup plus 2 tablespoons bread flour", 1.125, UNITS.cup, "bread flour"],
+    ["1 cup + 2 tbsp flour", 1.125, UNITS.cup, "flour"],
+    ["1 lb & 4 oz beef", 1.25, UNITS.lb, "beef"],
+    ["1 cup and 1 tablespoon of milk", 1.0625, UNITS.cup, "milk"],
+    ["¼ cup plus 1 tablespoon plus 3 teaspoons olive oil", 0.375, UNITS.cup, "olive oil"],
+  ])("reads %s as one amount", (raw, quantity, unit, name) => {
+    const line = parseIngredientLine(raw);
+
+    expect(line.quantity).toBeCloseTo(quantity, 4);
+    expect(line.unit).toBe(unit);
+    expect(line.name).toBe(name);
+  });
+
+  it("asks for a second look at an amount it added up", () => {
+    // Right or not, the number on the screen is not one the page printed.
+    expect(parseIngredientLine("1 cup plus 2 tablespoons flour").confidence).toBe("low");
+  });
+
+  it.each([
+    ["1 cup plus 50 g flour", 1, UNITS.cup, "plus 50 g flour"],
+    ["1 cup plus a little flour", 1, UNITS.cup, "plus a little flour"],
+    ["1 cup plus 2 flour", 1, UNITS.cup, "plus 2 flour"],
+    ["1 cup (plus 2 tablespoons) flour", 1, UNITS.cup, "(plus 2 tablespoons) flour"],
+    ["2 and 1/2 cups flour", 2, UNITS.count, "and 1/2 cups flour"],
+  ])("flags %s, whose second amount it cannot add", (raw, quantity, unit, name) => {
+    expect(parseIngredientLine(raw)).toEqual({ raw, quantity, unit, name, confidence: "low" });
+  });
+
+  it("does not read a note after the name as a second amount", () => {
+    expect(parseIngredientLine("3 tablespoons olive oil, plus 1 for the pan")).toMatchObject({
+      quantity: 3,
+      name: "olive oil, plus 1 for the pan",
+      confidence: "high",
+    });
   });
 
   it("keeps the raw line verbatim so the review screen can show what was parsed", () => {

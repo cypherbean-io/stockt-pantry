@@ -104,6 +104,61 @@ describe("extractRecipe", () => {
     expect(result.ok === true && result.recipe.steps).toEqual(["Mix it.", "Bake it."]);
   });
 
+  it("reads codes and tags as the text a visitor to the page sees", () => {
+    const result = extractRecipe(
+      page({
+        ...COOKIES,
+        name: "Mac &amp; Cheese",
+        recipeYield: "Serves&nbsp;4",
+        recipeIngredient: ["1&frac12; cups <b>whole</b> milk", "2 tbsp cr&egrave;me fra&icirc;che"],
+        recipeInstructions: "<p>Don&#8217;t rush.</p><p>Bake for &lt;10 minutes.</p>",
+      }),
+    );
+
+    expect(result.ok === true && result.recipe).toEqual({
+      name: "Mac & Cheese",
+      ingredientLines: ["1½ cups whole milk", "2 tbsp crème fraîche"],
+      steps: ["Don’t rush.", "Bake for <10 minutes."],
+      recipeYield: "Serves 4",
+    });
+  });
+
+  it("gives each line of a HowToStep a step of its own", () => {
+    // The review form holds one step per line, so a step with a break inside it
+    // is saved as two whatever this says. Better that it is counted as two.
+    const result = extractRecipe(
+      page({
+        ...COOKIES,
+        recipeInstructions: [
+          { "@type": "HowToStep", text: "<p>Rest the dough.</p><p>Shape it.</p>" },
+          { "@type": "HowToStep", text: "Bake.\nCool on a rack." },
+        ],
+      }),
+    );
+
+    expect(result.ok === true && result.recipe.steps).toEqual([
+      "Rest the dough.",
+      "Shape it.",
+      "Bake.",
+      "Cool on a rack.",
+    ]);
+  });
+
+  it("drops an ingredient line with nothing in it but markup", () => {
+    const result = extractRecipe(
+      page({ ...COOKIES, recipeIngredient: ["<p>&nbsp;</p>", "2 large eggs"] }),
+    );
+
+    expect(result.ok === true && result.recipe.ingredientLines).toEqual(["2 large eggs"]);
+  });
+
+  it("measures a step by its text, not by the markup around it", () => {
+    const step = `<span data-x="${"x".repeat(50_000)}">Stir.</span>`;
+    const result = extractRecipe(page({ ...COOKIES, recipeInstructions: [step] }));
+
+    expect(result.ok === true && result.recipe.steps).toEqual(["Stir."]);
+  });
+
   it("normalises a numeric or array recipeYield to a string", () => {
     const numeric = extractRecipe(page({ ...COOKIES, recipeYield: 24 }));
     expect(numeric.ok === true && numeric.recipe.recipeYield).toBe("24");
@@ -183,6 +238,29 @@ describe("extractRecipe", () => {
 
     expect(result.ok).toBe(false);
     expect(result.ok === false && result.failure.reason).toBe("recipe-without-ingredients");
+  });
+
+  describe("with a teaser for another recipe ahead of it", () => {
+    // A "you may also like" card is marked up as a Recipe too: a name and a
+    // picture, and none of the ingredients.
+    const TEASER = { "@type": "Recipe", name: "You may also like: Brownies" };
+
+    it.each([
+      ["in the same @graph", page({ "@graph": [TEASER, COOKIES] })],
+      ["in a block of its own", page(TEASER) + page(COOKIES)],
+      ["listing its ingredients as blank", page([{ ...TEASER, recipeIngredient: [" "] }, COOKIES])],
+      ["holding the real one inside it", page({ ...TEASER, hasPart: [COOKIES] })],
+    ])("imports the recipe that has ingredients, with the teaser %s", (_label, html) => {
+      const result = extractRecipe(html);
+
+      expect(result.ok === true && result.recipe.name).toBe("Chocolate Chip Cookies");
+    });
+
+    it("says there are no ingredients when no recipe on the page has any", () => {
+      const result = extractRecipe(page(TEASER) + page({ "@graph": [TEASER, TEASER] }));
+
+      expect(result.ok === false && result.failure.reason).toBe("recipe-without-ingredients");
+    });
   });
 
   it("scans a page full of unterminated script tags in linear time", { timeout: 5_000 }, () => {

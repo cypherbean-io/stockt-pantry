@@ -15,7 +15,7 @@ import {
 } from "@/app/_components/ui/field";
 import { Section } from "@/app/_components/ui/section";
 import { UNITS } from "@/lib/matching/units";
-import type { ImportDraft } from "@/lib/recipes/import-draft";
+import type { ImportDraft, ReviewLine } from "@/lib/recipes/import-draft";
 import { MAX_SERVINGS, type RecipeFormValues } from "@/lib/recipes/form";
 
 /**
@@ -54,13 +54,26 @@ type Row = {
   readonly quantity: string;
   readonly unitId: string;
   readonly density: string;
-  /** Import only: the page's own text for this line, and how well it parsed. */
+  /** Import only: the page's own text for this line, and what to check on it. */
   readonly raw?: string;
-  readonly needsChecking?: boolean;
+  readonly warning?: string;
 };
 
 function blankRow(key: number): Row {
   return { key, name: "", quantity: "", unitId: "g", density: "" };
+}
+
+/** What to ask about a parsed line before it is saved, or nothing if it read cleanly. */
+function warningFor({ repeated, confidence }: ReviewLine): string | undefined {
+  if (repeated === "added") {
+    return "The page lists this more than once, so the amounts are added together. Check the total.";
+  }
+  if (repeated === "kept") {
+    return "This ingredient is already listed above, and the two amounts can't be added together. Put the total on one line and remove the other.";
+  }
+  return confidence === "high"
+    ? undefined
+    : "This line did not read cleanly — check the quantity and unit.";
 }
 
 /**
@@ -79,7 +92,7 @@ function draftRows(draft: ImportDraft): readonly Row[] {
     unitId: line.unitId,
     density: "",
     raw: line.raw,
-    needsChecking: line.confidence !== "high",
+    warning: warningFor(line),
   }));
 }
 
@@ -344,10 +357,10 @@ export function RecipeForm({
                       From the page: <q>{row.raw}</q>
                     </p>
                   )}
-                  {row.needsChecking === true && (
+                  {row.warning !== undefined && (
                     <p role="alert" className={WARNING}>
                       <HalfCircleIcon className="mt-1 shrink-0" />
-                      <span>This line did not read cleanly — check the quantity and unit.</span>
+                      <span>{row.warning}</span>
                     </p>
                   )}
                   <FieldError id={`line-${index}`} error={errorFor(`line-${index}`)} />

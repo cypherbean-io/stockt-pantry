@@ -67,8 +67,41 @@ describe("servingsFromYield", () => {
     ["Makes 24 cookies", 24],
     ["Makes about 12 muffins", 12],
     ["4-6 servings", 4],
+    ["6 to 8 people", 6],
+    ["Serves: 6", 6],
+    ["Yield: 4 servings", 4],
+    ["2 dozen cookies", 24],
+    ["2-3 dozen cookies", 24],
+    ["1 1/2 dozen rolls", 18],
+    // Not every word that starts like a unit is one.
+    ["4 glasses", 4],
+    ["6 large portions", 6],
+    ["12 cupcakes", 12],
+    // One of something whose size is given as well.
+    ["1 (9-inch) pie", 1],
+    ["1 9-inch pie", 1],
   ])("reads %s as %i servings", (raw, expected) => {
     expect(servingsFromYield(raw)).toBe(expected);
+  });
+
+  it.each([
+    ["9x13 inch pan"],
+    ["9 × 13 pan"],
+    ["9-by-13-inch pan"],
+    ["8-inch cake"],
+    ["8-10 inch cake"],
+    ['9" tart'],
+    ["20cm tin"],
+    ["500 g"],
+    ["1.5 litres"],
+    ["1,5 litres"],
+    ["2 cups"],
+    ["Makes about 2 quarts"],
+    ["1 1/2 cups"],
+  ])("reads no servings from %s, which measures the food", (raw) => {
+    // The recipe would be stored as serving that many, and every amount in it
+    // scaled from there. Null shows the usual guess, and says it is one.
+    expect(servingsFromYield(raw)).toBeNull();
   });
 
   it("reads nothing from a yield with no number in it", () => {
@@ -246,6 +279,108 @@ describe("buildImportDraft", () => {
   });
 });
 
+describe("buildImportDraft, an ingredient the page lists more than once", () => {
+  // Butter for the dough and butter for the filling, in one list. A recipe holds
+  // each ingredient once, so passed through as they are the two lines make a
+  // review screen that cannot be saved.
+
+  function linesOf(ingredientLines: readonly string[], catalog: readonly string[] = []) {
+    const result = buildImportDraft(recipe({ ingredientLines }), "https://example.com/pie", catalog);
+    if (!result.ok) throw new Error(result.message);
+    return result.draft.lines;
+  }
+
+  it("adds the amounts together in the first one's unit, and shows both lines", () => {
+    expect(linesOf(["200 g butter", "300 g flour", "0.05 kg butter"])).toEqual([
+      {
+        raw: "200 g butter + 0.05 kg butter",
+        name: "butter",
+        quantity: "250",
+        unitId: "g",
+        confidence: "low",
+        fromCatalog: false,
+        repeated: "added",
+      },
+      {
+        raw: "300 g flour",
+        name: "flour",
+        quantity: "300",
+        unitId: "g",
+        confidence: "high",
+        fromCatalog: false,
+      },
+    ]);
+  });
+
+  it("adds up whole items, singular and plural", () => {
+    expect(linesOf(["2 large eggs", "1 large egg"])).toMatchObject([
+      { quantity: "3", unitId: "count", repeated: "added" },
+    ]);
+  });
+
+  it.each([
+    ["a weight and a volume", "200 g butter", "2 tbsp butter"],
+    ["a count and a weight", "1 onion", "200 g onion"],
+    ["an amount and nothing", "1 tsp salt", "Salt"],
+  ])("keeps both lines, and says so on the second, given %s", (_label, first, second) => {
+    const lines = linesOf([first, second]);
+
+    expect(lines.map((line) => line.raw)).toEqual([first, second]);
+    expect(lines.map((line) => line.repeated)).toEqual([undefined, "kept"]);
+    expect(lines[1]?.confidence).toBe("low");
+  });
+
+  it("adds a later line to whichever earlier one it can", () => {
+    expect(linesOf(["200 g butter", "2 tbsp butter", "50 g butter", "1 tbsp butter"])).toMatchObject([
+      { quantity: "250", unitId: "g", repeated: "added" },
+      { quantity: "3", unitId: "tbsp", repeated: "kept" },
+    ]);
+  });
+
+  describe("gives two lines it kept one name, so they cannot be saved as two ingredients", () => {
+    it("the household's own, when it has one", () => {
+      // On its own text the second would be a new "all-purpose flour" beside the
+      // household's "Flour", and missing for good.
+      const lines = linesOf(["2 cups all-purpose flour", "30 g all-purpose flour"], ["Flour"]);
+
+      expect(lines).toMatchObject([
+        { name: "Flour", fromCatalog: true },
+        { name: "Flour", fromCatalog: true, repeated: "kept" },
+      ]);
+    });
+
+    it("the page's first, when it does not", () => {
+      expect(linesOf(["1 egg", "30 g eggs"])).toMatchObject([
+        { name: "egg" },
+        { name: "egg", raw: "30 g eggs", repeated: "kept" },
+      ]);
+    });
+  });
+
+  it("lists an ingredient with no amount once, however often the page does", () => {
+    const lines = linesOf(["Salt to taste", "300 g flour", "salt, to taste"]);
+
+    expect(lines.map((line) => line.raw)).toEqual(["Salt to taste", "300 g flour"]);
+    expect(lines[0]).toMatchObject({ quantity: "", unitId: "", confidence: "low" });
+    expect(lines[0]?.repeated).toBeUndefined();
+  });
+
+  it("does not take two lines without a name for one ingredient", () => {
+    expect(linesOf(["1 cup", "2 cups"])).toHaveLength(2);
+  });
+
+  it("gives a catalog entry to the line that names it, not to a longer name above it", () => {
+    // "brown sugar" would take "Sugar" by coming first, and leave the next line
+    // as "sugar": the same ingredient twice, from a page that lists it once.
+    const lines = linesOf(["100 g brown sugar", "200 g sugar"], ["Sugar"]);
+
+    expect(lines).toMatchObject([
+      { name: "brown sugar", fromCatalog: false },
+      { name: "Sugar", fromCatalog: true },
+    ]);
+  });
+});
+
 describe("buildImportDraft, cost", () => {
   it("matches a full recipe against a large catalog without blocking the server", { timeout: 1_000 }, () => {
     /**
@@ -261,7 +396,8 @@ describe("buildImportDraft, cost", () => {
      * The timeout is the assertion.
      */
     const catalog = Array.from({ length: 20_000 }, (_unused, index) => `variety${index} flour`);
-    const lines = Array.from({ length: MAX_LINES }, (_unused, index) => `${index + 1} g fine flour`);
+    // Every line its own ingredient: the same one a hundred times is one lookup.
+    const lines = Array.from({ length: MAX_LINES }, (_unused, index) => `1 g fine${index} flour`);
 
     const result = buildImportDraft(recipe({ ingredientLines: lines }), "https://example.com/x", catalog);
 
