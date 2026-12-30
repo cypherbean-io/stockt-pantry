@@ -25,6 +25,12 @@ export const UNITS = {
   cup: { name: "cup", dimension: "volume", toBase: 236.5882365 },
   tbsp: { name: "tbsp", dimension: "volume", toBase: 14.78676478125 },
   tsp: { name: "tsp", dimension: "volume", toBase: 4.92892159375 },
+  // US sizes, like the cup: 8 fl oz to a cup, 2 cups to a pint, 2 pints to a
+  // quart, 4 quarts to a gallon.
+  floz: { name: "fl oz", dimension: "volume", toBase: 29.5735295625 },
+  pint: { name: "pint", dimension: "volume", toBase: 473.176473 },
+  quart: { name: "quart", dimension: "volume", toBase: 946.352946 },
+  gallon: { name: "gallon", dimension: "volume", toBase: 3785.411784 },
   count: { name: "count", dimension: "count", toBase: 1 },
 } as const satisfies Record<string, Unit>;
 

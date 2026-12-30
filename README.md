@@ -18,9 +18,10 @@ and ingredient catalog are isolated from every other one.
 - **Recipes** — name, base servings, ordered steps, and an ingredient list tied to a
   canonical per-household ingredient catalog (never free text).
 - **"What can I make"** — quantity-aware matching, not presence-only. Free conversion
-  within mass (g/oz/lb) and within volume (mL/L/cup/tbsp/tsp), plus count units.
-  Mass↔volume needs the ingredient's density; without it the line is reported as
-  **"can't verify"** rather than silently assumed present or absent.
+  within mass (g/oz/lb) and within volume (mL/L, and tsp/tbsp/fl oz/cup/pint/quart/gallon
+  in US sizes), plus count units. Mass↔volume needs the ingredient's density; without it
+  the line is reported as **"can't verify"** rather than silently assumed present or
+  absent.
 - **Recipe scaling** — view a recipe at any serving count; required quantities and
   makeable status scale with it.
 - **Shopping list** — for a recipe at its current scale, every missing or short line with

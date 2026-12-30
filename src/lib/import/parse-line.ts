@@ -33,6 +33,21 @@ const UNIT_WORDS: Readonly<Record<string, Unit>> = {
   tsp: UNITS.tsp,
   teaspoon: UNITS.tsp,
   teaspoons: UNITS.tsp,
+  "fl oz": UNITS.floz,
+  "fl ounce": UNITS.floz,
+  "fl ounces": UNITS.floz,
+  pt: UNITS.pint,
+  pts: UNITS.pint,
+  pint: UNITS.pint,
+  pints: UNITS.pint,
+  qt: UNITS.quart,
+  qts: UNITS.quart,
+  quart: UNITS.quart,
+  quarts: UNITS.quart,
+  gal: UNITS.gallon,
+  gals: UNITS.gallon,
+  gallon: UNITS.gallon,
+  gallons: UNITS.gallon,
   g: UNITS.g,
   gr: UNITS.g,
   gram: UNITS.g,
@@ -92,10 +107,10 @@ const DASH = "[-–—]";
 
 /**
  * Longest form first: "1 1/2" and "2¼" must win over the bare "1"/"2" they
- * start with.
+ * start with. The groups are what is between a whole number and its fraction.
  */
 const AMOUNT_RE = new RegExp(
-  `^(?:${NUMBER}\\s+${ASCII_FRACTION}|${NUMBER}\\s*${VULGAR}|${ASCII_FRACTION}|${VULGAR}|${NUMBER})`,
+  `^(?:${NUMBER}(\\s+)${ASCII_FRACTION}|${NUMBER}(\\s*)${VULGAR}|${ASCII_FRACTION}|${VULGAR}|${NUMBER})`,
 );
 
 /** What a fraction runs into when it is a size: "1/2-inch", "1/2 inch", "1/4-ounce". */
@@ -113,11 +128,12 @@ const JOINED_FRACTION_RE = new RegExp(
 /** Between the ends of a range: "2-3", "2 to 3". */
 const RANGE_RE = new RegExp(`^\\s*(?:${DASH}|to)\\s*`);
 
-/** What is sold by the size: "1-1/4 oz package", "2-1/4 lb sticks". */
+/** What is sold by the size: "1 1/4 oz package", "2-1/4 lb sticks". */
 const PACKAGE_RE =
-  /^(?:pkgs?|pkts?|pack(?:age|et)?s?|pouch(?:es)?|envelopes?|sachets?|sticks?|bars?|blocks?|squares?|cans?|tins?|jars?|bottles?|box(?:es)?|bags?|cartons?|containers?|tubs?|tubes?)\b/i;
+  /^(?:pkgs?|pkts?|pack(?:age|et)?s?|pouch(?:es)?|envelopes?|sachets?|sticks?|bars?|blocks?|squares?|cans?|tins?|jars?|bottles?|box(?:es)?|bags?|cartons?|containers?|tubs?|tubes?|baskets?|punnets?)\b/i;
 
-const UNIT_WORD_RE = /^([a-zA-Z]+\.?)(?=\s|$)/;
+/** One word, or two for "fl oz", "fl. oz." and "fluid ounces". */
+const UNIT_WORD_RE = /^(fl(?:uid|\.)?\s*(?=oz|ounce))?([a-z]+)\.?(?=\s|$)/i;
 
 /** What comes between the parts of "1 cup plus 2 tablespoons". */
 const PLUS_RE = /^\(?(?:plus\b|and\b|[+&])\s*/i;
@@ -149,8 +165,11 @@ function numericValue(token: string): number | null {
 
 type Amount = {
   readonly value: number;
-  /** The dash in "1-1/2" or "1 - 1/2", with any spaces around it. */
-  readonly dash: string | undefined;
+  /**
+   * What is between the whole number and the fraction in "1 1/2" and "1 - 1/2".
+   * Empty for "1½" and undefined for "1 and 1/2", which can only be one number.
+   */
+  readonly gap: string | undefined;
   readonly rest: string;
 };
 
@@ -172,10 +191,10 @@ function leadingAmount(text: string): Amount | null {
   const joined = isWhole ? JOINED_FRACTION_RE.exec(rest) : null;
   const fraction = joined === null ? null : numericValue(joined[2] ?? "");
   if (joined === null || fraction === null || fraction >= 1) {
-    return { value, dash: undefined, rest };
+    return { value, gap: match[1] ?? match[2], rest };
   }
 
-  return { value: value + fraction, dash: joined[1], rest: rest.slice(joined[0].length) };
+  return { value: value + fraction, gap: joined[1], rest: rest.slice(joined[0].length) };
 }
 
 /**
@@ -214,7 +233,7 @@ export function leadingNumber(text: string): LeadingNumber | null {
 /** The unit some text opens with, if it is one this app has, and what follows it. */
 function leadingUnit(text: string): { readonly unit: Unit | undefined; readonly rest: string } {
   const match = UNIT_WORD_RE.exec(text);
-  const word = match?.[1]?.replace(/\.$/, "").toLowerCase() ?? "";
+  const word = `${match?.[1] === undefined ? "" : "fl "}${match?.[2] ?? ""}`.toLowerCase();
   // Own properties only, for the reason `isUnitKey` gives: `UNIT_WORDS[word]`
   // answers "constructor" off `Object.prototype` and hands back a function
   // where a `Unit` was promised. The word survives lowercasing, the line comes
@@ -227,12 +246,17 @@ function leadingUnit(text: string): { readonly unit: Unit | undefined; readonly 
 }
 
 /**
- * Whether the dash in a mixed number could be standing between a count and a
- * size: "1-1/4 oz package" may be one package or an ounce and a quarter. Spaces
- * around the dash, or a package after the unit, are enough to ask.
+ * Whether a mixed number could be a count and a size: "2 1/4 oz packages" may be
+ * two packages or two and a quarter ounces. Spaces around a dash, or a package
+ * after the unit, are enough to ask. Not in "14 1/2 oz can": nobody lists
+ * fourteen of a thing and calls it "can".
  */
-function mayBeCountAndSize(dash: string | undefined, afterUnit: string): boolean {
-  return dash !== undefined && (dash !== dash.trim() || PACKAGE_RE.test(afterUnit));
+function mayBeCountAndSize({ value, gap }: Amount, afterUnit: string): boolean {
+  if (gap === undefined || gap === "") return false;
+  if (/\s\S|\S\s/.test(gap)) return true;
+
+  const packages = PACKAGE_RE.exec(afterUnit)?.[0];
+  return packages !== undefined && (value < 10 || /s$/i.test(packages));
 }
 
 export function parseIngredientLine(raw: string): ParsedIngredientLine {
@@ -247,7 +271,7 @@ export function parseIngredientLine(raw: string): ParsedIngredientLine {
   const { unit, rest: afterUnit } = leadingUnit(first.rest);
   let quantity = first.value;
   let rest = afterUnit;
-  const unsure = first.isRange || mayBeCountAndSize(first.dash, afterUnit);
+  const unsure = first.isRange || mayBeCountAndSize(first, afterUnit);
   let confidence: LineConfidence = unsure ? "low" : unit !== undefined ? "high" : "medium";
 
   // "1 cup plus 2 tablespoons flour" is one amount in two parts, and reading

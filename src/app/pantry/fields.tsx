@@ -15,9 +15,9 @@ import { UNITS, type UnitKey } from "@/lib/matching/units";
  */
 
 /**
- * Grouped by dimension so the list reads as three short ones rather than ten
- * flat entries, and derived from `UNITS` rather than listed again — a unit
- * added there should appear here without a second edit.
+ * Grouped by dimension so the list reads as three short ones rather than one
+ * long one, and derived from `UNITS` rather than listed again — a unit added
+ * there should appear here without a second edit.
  */
 const DIMENSIONS = ["mass", "volume", "count"] as const;
 

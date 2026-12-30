@@ -73,8 +73,22 @@ describe("parseIngredientLine", () => {
     ["1-1/4 oz package yeast", 1.25, UNITS.oz, "package yeast"],
     ["1-1/4 oz. pkg. yeast", 1.25, UNITS.oz, "pkg. yeast"],
     ["2-1/4 lb sticks butter", 2.25, UNITS.lb, "sticks butter"],
-  ])("flags %s, whose dash may stand between a count and a size", (raw, quantity, unit, name) => {
+    ["2 1/4 oz packages yeast", 2.25, UNITS.oz, "packages yeast"],
+    ["2 ¼ oz packets yeast", 2.25, UNITS.oz, "packets yeast"],
+    ["2 1/2 pint baskets raspberries", 2.5, UNITS.pint, "baskets raspberries"],
+    ["12 1/2 pint punnets raspberries", 12.5, UNITS.pint, "punnets raspberries"],
+  ])("flags %s, which may be a count and a size", (raw, quantity, unit, name) => {
     expect(parseIngredientLine(raw)).toEqual({ raw, quantity, unit, name, confidence: "low" });
+  });
+
+  it.each([
+    ["2¼ oz package yeast", 2.25, UNITS.oz, "package yeast"],
+    ["2 and 1/4 oz package yeast", 2.25, UNITS.oz, "package yeast"],
+    // Nobody lists fourteen of a thing and calls it "can".
+    ["14 1/2 oz can tomatoes", 14.5, UNITS.oz, "can tomatoes"],
+    ["14-1/2 oz can tomatoes", 14.5, UNITS.oz, "can tomatoes"],
+  ])("does not flag %s, which can only be a size", (raw, quantity, unit, name) => {
+    expect(parseIngredientLine(raw)).toEqual({ raw, quantity, unit, name, confidence: "high" });
   });
 
   it("does not take a packed ingredient for a package", () => {
@@ -126,6 +140,28 @@ describe("parseIngredientLine", () => {
     ["1 L water", UNITS.l],
   ])("maps the unit words in %s onto the canonical unit table", (raw, unit) => {
     expect(parseIngredientLine(raw).unit).toBe(unit);
+  });
+
+  it.each([
+    ["8 fl oz milk", UNITS.floz],
+    ["8 fl. oz. milk", UNITS.floz],
+    ["8 fl.oz milk", UNITS.floz],
+    ["8 Fluid Ounces milk", UNITS.floz],
+    ["8 fluid oz milk", UNITS.floz],
+    ["8 pints milk", UNITS.pint],
+    ["8 pt. milk", UNITS.pint],
+    ["8 quarts milk", UNITS.quart],
+    ["8 qts milk", UNITS.quart],
+    ["8 gallons milk", UNITS.gallon],
+    ["8 gal milk", UNITS.gallon],
+  ])("reads the US volume in %s", (raw, unit) => {
+    expect(parseIngredientLine(raw)).toEqual({
+      raw,
+      quantity: 8,
+      unit,
+      name: "milk",
+      confidence: "high",
+    });
   });
 
   it("treats a counted item with no unit word as a count", () => {

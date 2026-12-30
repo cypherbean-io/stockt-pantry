@@ -97,6 +97,11 @@ describe("servingsFromYield", () => {
     ["1,5 litres"],
     ["2 cups"],
     ["Makes about 2 quarts"],
+    ["Makes 16 fl. oz."],
+    ["32 fluid ounces"],
+    ["2 pt"],
+    ["1 qt"],
+    ["1 gal"],
     ["1 1/2 cups"],
   ])("reads no servings from %s, which measures the food", (raw) => {
     // The recipe would be stored as serving that many, and every amount in it
