@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { UNITS } from "@/lib/matching/units";
-import { parseIngredientLine } from "./parse-line";
+import { leadingNumber, parseIngredientLine } from "./parse-line";
 
 describe("parseIngredientLine", () => {
   it("splits a plain quantity, unit and name", () => {
@@ -48,6 +48,62 @@ describe("parseIngredientLine", () => {
 
   it("reads a mixed number written with a unicode fraction", () => {
     expect(parseIngredientLine("2¼ cups flour").quantity).toBe(2.25);
+  });
+
+  it.each([
+    "1-1/2 cups flour",
+    "1-½ cups flour",
+    "1–1/2 cups flour",
+    "1 and 1/2 cups flour",
+    "1 & ½ cups flour",
+    "1 AND 1/2 CUPS flour",
+  ])("reads %s as one and a half", (raw) => {
+    expect(parseIngredientLine(raw)).toEqual({
+      raw,
+      quantity: 1.5,
+      unit: UNITS.cup,
+      name: "flour",
+      confidence: "high",
+    });
+  });
+
+  it.each([
+    ["1 - 1/2 cups flour", 1.5, UNITS.cup, "flour"],
+    ["2 – ¼ oz packets yeast", 2.25, UNITS.oz, "packets yeast"],
+    ["1-1/4 oz package yeast", 1.25, UNITS.oz, "package yeast"],
+    ["1-1/4 oz. pkg. yeast", 1.25, UNITS.oz, "pkg. yeast"],
+    ["2-1/4 lb sticks butter", 2.25, UNITS.lb, "sticks butter"],
+  ])("flags %s, whose dash may stand between a count and a size", (raw, quantity, unit, name) => {
+    expect(parseIngredientLine(raw)).toEqual({ raw, quantity, unit, name, confidence: "low" });
+  });
+
+  it("does not take a packed ingredient for a package", () => {
+    expect(parseIngredientLine("1-1/2 cups packed brown sugar")).toMatchObject({
+      quantity: 1.5,
+      name: "packed brown sugar",
+      confidence: "high",
+    });
+  });
+
+  it.each([
+    ["1-1/2-inch piece ginger", 1],
+    ["1-1/2 inch piece ginger", 1],
+    ['1-1/2" piece ginger', 1],
+    ["1 and 1/2-inch piece ginger", 1],
+    ["1-1/2 in. piece ginger", 1],
+    ["2-1/32-inch slices ginger", 2],
+    ["2-1/4-ounce packages yeast", 2],
+  ])("keeps the count in %s, whose fraction is part of a size", (raw, quantity) => {
+    expect(parseIngredientLine(raw)).toMatchObject({ quantity, confidence: "low" });
+  });
+
+  it("reads a mixed number with a dash in it wherever a number is expected", () => {
+    // A recipe's yield is read with this too: "1-1/2 dozen cookies" is 18.
+    expect(leadingNumber("1-1/2 dozen cookies")).toMatchObject({
+      value: 1.5,
+      isRange: false,
+      rest: "dozen cookies",
+    });
   });
 
   it("reads a decimal quantity", () => {
@@ -104,6 +160,36 @@ describe("parseIngredientLine", () => {
     expect(line.confidence).toBe("low");
   });
 
+  it.each([
+    ["1-1/2 to 2 cups water", 1.5],
+    ["1-1/2-2 cups water", 1.5],
+    ["1 to 1-1/2 cups water", 1],
+    ["1-1 1/2 cups water", 1],
+    ["1 to 1½ cups water", 1],
+    ["1 1/2 to 2 1/2 cups water", 1.5],
+    ["1/2-3/4 cup water", 0.5],
+    ["½-¾ cup water", 0.5],
+    // Up from the first number, so a range and not a mixed number.
+    ["0-1/2 cup water", 0],
+    ["0.5-3/4 cup water", 0.5],
+    ["1-3/2 cups water", 1],
+  ])("reads %s as a range and keeps its lower bound", (raw, quantity) => {
+    expect(parseIngredientLine(raw)).toEqual({
+      raw,
+      quantity,
+      unit: UNITS.cup,
+      name: "water",
+      confidence: "low",
+    });
+  });
+
+  it.each([
+    ["4-6 1/2-cup servings", 4, "1/2-cup servings"],
+    ["2 - 1 1/2 lb chickens", 2, "1/2 lb chickens"],
+  ])("leaves the fraction after the range in %s, as it may be a size", (text, value, rest) => {
+    expect(leadingNumber(text)).toMatchObject({ value, isRange: true, rest });
+  });
+
   it("flags a line whose unit is outside the canonical table as low confidence", () => {
     const line = parseIngredientLine("2 cloves garlic");
 
@@ -137,7 +223,6 @@ describe("parseIngredientLine", () => {
     ["1 cup plus a little flour", 1, UNITS.cup, "plus a little flour"],
     ["1 cup plus 2 flour", 1, UNITS.cup, "plus 2 flour"],
     ["1 cup (plus 2 tablespoons) flour", 1, UNITS.cup, "(plus 2 tablespoons) flour"],
-    ["2 and 1/2 cups flour", 2, UNITS.count, "and 1/2 cups flour"],
   ])("flags %s, whose second amount it cannot add", (raw, quantity, unit, name) => {
     expect(parseIngredientLine(raw)).toEqual({ raw, quantity, unit, name, confidence: "low" });
   });
