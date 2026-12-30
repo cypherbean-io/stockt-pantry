@@ -73,8 +73,22 @@ describe("parseIngredientLine", () => {
     ["1-1/4 oz package yeast", 1.25, UNITS.oz, "package yeast"],
     ["1-1/4 oz. pkg. yeast", 1.25, UNITS.oz, "pkg. yeast"],
     ["2-1/4 lb sticks butter", 2.25, UNITS.lb, "sticks butter"],
-  ])("flags %s, whose dash may stand between a count and a size", (raw, quantity, unit, name) => {
+    ["2 1/4 oz packages yeast", 2.25, UNITS.oz, "packages yeast"],
+    ["2 ¼ oz packets yeast", 2.25, UNITS.oz, "packets yeast"],
+    ["2 1/2 pint baskets raspberries", 2.5, UNITS.pint, "baskets raspberries"],
+    ["12 1/2 pint punnets raspberries", 12.5, UNITS.pint, "punnets raspberries"],
+  ])("flags %s, which may be a count and a size", (raw, quantity, unit, name) => {
     expect(parseIngredientLine(raw)).toEqual({ raw, quantity, unit, name, confidence: "low" });
+  });
+
+  it.each([
+    ["2¼ oz package yeast", 2.25, UNITS.oz, "package yeast"],
+    ["2 and 1/4 oz package yeast", 2.25, UNITS.oz, "package yeast"],
+    // Nobody lists fourteen of a thing and calls it "can".
+    ["14 1/2 oz can tomatoes", 14.5, UNITS.oz, "can tomatoes"],
+    ["14-1/2 oz can tomatoes", 14.5, UNITS.oz, "can tomatoes"],
+  ])("does not flag %s, which can only be a size", (raw, quantity, unit, name) => {
+    expect(parseIngredientLine(raw)).toEqual({ raw, quantity, unit, name, confidence: "high" });
   });
 
   it("does not take a packed ingredient for a package", () => {
