@@ -88,15 +88,34 @@ const NUMBER = String.raw`\d+(?:\.\d+)?`;
 /** U+2044 is the fraction slash, which is what `&frasl;` stands for. */
 const ASCII_FRACTION = String.raw`\d+\s*[/\u2044]\s*\d+`;
 const VULGAR = "[\\u00bc-\\u00be\\u2150-\\u215e]";
+const DASH = "[-–—]";
 
 /**
  * Longest form first: "1 1/2" and "2¼" must win over the bare "1"/"2" they
- * start with. The optional trailing group catches ranges like "2-3".
+ * start with.
  */
-const QUANTITY_RE = new RegExp(
-  `^(${NUMBER}\\s+${ASCII_FRACTION}|${NUMBER}\\s*${VULGAR}|${ASCII_FRACTION}|${VULGAR}|${NUMBER})` +
-    `(\\s*(?:-|–|—|to)\\s*(?:${ASCII_FRACTION}|${NUMBER}))?`,
+const AMOUNT_RE = new RegExp(
+  `^(?:${NUMBER}\\s+${ASCII_FRACTION}|${NUMBER}\\s*${VULGAR}|${ASCII_FRACTION}|${VULGAR}|${NUMBER})`,
 );
+
+/** What a fraction runs into when it is a size: "1/2-inch", "1/2 inch", "1/4-ounce". */
+const SIZE = String.raw`-[a-z]|\s*(?:inch|in\b|["”″])`;
+
+/**
+ * What follows the whole number in "1-1/2", "1 - 1/2" and "1 and 1/2". Not in
+ * "1-1/2-inch piece", which is one piece.
+ */
+const JOINED_FRACTION_RE = new RegExp(
+  `^(?:(\\s*${DASH}\\s*)|\\s+(?:and|&)\\s+)(${ASCII_FRACTION}|${VULGAR})(?!\\d|${SIZE})`,
+  "i",
+);
+
+/** Between the ends of a range: "2-3", "2 to 3". */
+const RANGE_RE = new RegExp(`^\\s*(?:${DASH}|to)\\s*`);
+
+/** What is sold by the size: "1-1/4 oz package", "2-1/4 lb sticks". */
+const PACKAGE_RE =
+  /^(?:pkgs?|pkts?|pack(?:age|et)?s?|pouch(?:es)?|envelopes?|sachets?|sticks?|bars?|blocks?|squares?|cans?|tins?|jars?|bottles?|box(?:es)?|bags?|cartons?|containers?|tubs?|tubes?)\b/i;
 
 const UNIT_WORD_RE = /^([a-zA-Z]+\.?)(?=\s|$)/;
 
@@ -128,22 +147,68 @@ function numericValue(token: string): number | null {
   return Number.isFinite(value) ? value : null;
 }
 
-export type LeadingNumber = {
-  /** The lower end of a range such as "2-3". */
+type Amount = {
   readonly value: number;
-  readonly isRange: boolean;
+  /** The dash in "1-1/2" or "1 - 1/2", with any spaces around it. */
+  readonly dash: string | undefined;
   readonly rest: string;
+};
+
+/**
+ * One number, and what follows it.
+ *
+ * "1-1/2" is one and a half, not a range: a range goes up, and a fraction below
+ * one is less than any whole number but zero.
+ */
+function leadingAmount(text: string): Amount | null {
+  const match = AMOUNT_RE.exec(text);
+  if (match === null) return null;
+
+  const value = numericValue(match[0]);
+  if (value === null) return null;
+
+  const rest = text.slice(match[0].length);
+  const isWhole = /^\d+$/.test(match[0]) && value > 0;
+  const joined = isWhole ? JOINED_FRACTION_RE.exec(rest) : null;
+  const fraction = joined === null ? null : numericValue(joined[2] ?? "");
+  if (joined === null || fraction === null || fraction >= 1) {
+    return { value, dash: undefined, rest };
+  }
+
+  return { value: value + fraction, dash: joined[1], rest: rest.slice(joined[0].length) };
+}
+
+/**
+ * What follows the upper end, if `text` goes on to make a range up from `from`.
+ *
+ * A fraction after the upper end may be a size, as in "4-6 1/2-cup servings",
+ * so it is left there. Not in "1 to 1 1/2 cups", which goes nowhere without it,
+ * nor after a lower end such as 1 1/2, which is not a count of anything.
+ */
+function afterRange(from: number, text: string): string | null {
+  const to = RANGE_RE.exec(text);
+  if (to === null) return null;
+
+  const end = text.slice(to[0].length);
+  const whole = Number.isInteger(from) ? /^\d+(?=\s)/.exec(end) : null;
+  if (whole !== null && Number(whole[0]) !== from) return end.slice(whole[0].length);
+
+  return leadingAmount(end)?.rest ?? null;
+}
+
+export type LeadingNumber = Amount & {
+  /** Whether it is a range such as "2-3", of which `value` is the lower end. */
+  readonly isRange: boolean;
 };
 
 /** The number some text opens with, and what follows it. */
 export function leadingNumber(text: string): LeadingNumber | null {
-  const match = QUANTITY_RE.exec(text);
-  if (match === null) return null;
+  const first = leadingAmount(text);
+  if (first === null) return null;
 
-  const value = numericValue(match[1] ?? "");
-  if (value === null) return null;
+  const after = afterRange(first.value, first.rest);
 
-  return { value, isRange: match[2] !== undefined, rest: text.slice(match[0].length).trimStart() };
+  return { ...first, isRange: after !== null, rest: (after ?? first.rest).trimStart() };
 }
 
 /** The unit some text opens with, if it is one this app has, and what follows it. */
@@ -161,6 +226,15 @@ function leadingUnit(text: string): { readonly unit: Unit | undefined; readonly 
   return { unit, rest: unit === undefined ? text : text.slice(match?.[0].length).trimStart() };
 }
 
+/**
+ * Whether the dash in a mixed number could be standing between a count and a
+ * size: "1-1/4 oz package" may be one package or an ounce and a quarter. Spaces
+ * around the dash, or a package after the unit, are enough to ask.
+ */
+function mayBeCountAndSize(dash: string | undefined, afterUnit: string): boolean {
+  return dash !== undefined && (dash !== dash.trim() || PACKAGE_RE.test(afterUnit));
+}
+
 export function parseIngredientLine(raw: string): ParsedIngredientLine {
   const trimmed = raw.trim();
 
@@ -173,7 +247,8 @@ export function parseIngredientLine(raw: string): ParsedIngredientLine {
   const { unit, rest: afterUnit } = leadingUnit(first.rest);
   let quantity = first.value;
   let rest = afterUnit;
-  let confidence: LineConfidence = first.isRange ? "low" : unit !== undefined ? "high" : "medium";
+  const unsure = first.isRange || mayBeCountAndSize(first.dash, afterUnit);
+  let confidence: LineConfidence = unsure ? "low" : unit !== undefined ? "high" : "medium";
 
   // "1 cup plus 2 tablespoons flour" is one amount in two parts, and reading
   // only the first would drop the second without a word. Added up or not, the
