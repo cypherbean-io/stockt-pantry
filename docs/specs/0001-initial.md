@@ -106,6 +106,9 @@ matches "self-hosted, small number of households" scale.
 > spaces. "Flour" on the shelf and "flour" in a recipe were two entries, and the recipe
 > reported it missing with the shelf full of it.
 
+> **Amended 2026-12-30.** Volume also has fl oz, pint, quart and gallon, in US sizes like
+> the cup. A British pint is 20% bigger, and an import reads it as a US one.
+
 ### Matching algorithm
 
 For a recipe at serving scale `s` (default 1.0 = base_servings):

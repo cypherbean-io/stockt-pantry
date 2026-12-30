@@ -128,6 +128,28 @@ describe("parseIngredientLine", () => {
     expect(parseIngredientLine(raw).unit).toBe(unit);
   });
 
+  it.each([
+    ["8 fl oz milk", UNITS.floz],
+    ["8 fl. oz. milk", UNITS.floz],
+    ["8 fl.oz milk", UNITS.floz],
+    ["8 Fluid Ounces milk", UNITS.floz],
+    ["8 fluid oz milk", UNITS.floz],
+    ["8 pints milk", UNITS.pint],
+    ["8 pt. milk", UNITS.pint],
+    ["8 quarts milk", UNITS.quart],
+    ["8 qts milk", UNITS.quart],
+    ["8 gallons milk", UNITS.gallon],
+    ["8 gal milk", UNITS.gallon],
+  ])("reads the US volume in %s", (raw, unit) => {
+    expect(parseIngredientLine(raw)).toEqual({
+      raw,
+      quantity: 8,
+      unit,
+      name: "milk",
+      confidence: "high",
+    });
+  });
+
   it("treats a counted item with no unit word as a count", () => {
     const line = parseIngredientLine("3 large eggs");
 

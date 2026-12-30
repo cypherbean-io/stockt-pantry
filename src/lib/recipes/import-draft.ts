@@ -220,11 +220,11 @@ const YIELD_PREFIX =
  * helpings: "9x13 inch pan", "8-inch cake", "500 g", "2 cups", "1,5 litres".
  *
  * Its own list rather than `parse-line.ts`'s, because it is asking a different
- * question. A quart is not a unit this app can store, but it is still not a
+ * question. An inch is not a unit this app can store, but it is still not a
  * number of people.
  */
 const MEASURE =
-  /^-?\s*(?:(?:x|×|by)[\s-]*\d|["”″]|[.,]\d|(?:in(?:ch(?:es)?)?|cm|mm|g|gr|gram(?:me)?s?|kg|kilo(?:gram(?:me)?)?s?|ml|l|(?:milli)?lit(?:er|re)s?|oz|ounces?|lbs?|pounds?|c|cups?|tbsps?|tablespoons?|tsps?|teaspoons?|pints?|quarts?|gallons?)\b)/i;
+  /^-?\s*(?:(?:x|×|by)[\s-]*\d|["”″]|[.,]\d|(?:in(?:ch(?:es)?)?|cm|mm|g|gr|gram(?:me)?s?|kg|kilo(?:gram(?:me)?)?s?|ml|l|(?:milli)?lit(?:er|re)s?|(?:fl(?:uid|\.)?\s*)?(?:oz|ounces?)|lbs?|pounds?|c|cups?|tbsps?|tablespoons?|tsps?|teaspoons?|p(?:in)?ts?|q(?:uar)?ts?|gal(?:lon)?s?)\b)/i;
 
 const DOZEN = /^doz(?:ens?)?\b/i;
 

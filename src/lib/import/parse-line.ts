@@ -33,6 +33,21 @@ const UNIT_WORDS: Readonly<Record<string, Unit>> = {
   tsp: UNITS.tsp,
   teaspoon: UNITS.tsp,
   teaspoons: UNITS.tsp,
+  "fl oz": UNITS.floz,
+  "fl ounce": UNITS.floz,
+  "fl ounces": UNITS.floz,
+  pt: UNITS.pint,
+  pts: UNITS.pint,
+  pint: UNITS.pint,
+  pints: UNITS.pint,
+  qt: UNITS.quart,
+  qts: UNITS.quart,
+  quart: UNITS.quart,
+  quarts: UNITS.quart,
+  gal: UNITS.gallon,
+  gals: UNITS.gallon,
+  gallon: UNITS.gallon,
+  gallons: UNITS.gallon,
   g: UNITS.g,
   gr: UNITS.g,
   gram: UNITS.g,
@@ -117,7 +132,8 @@ const RANGE_RE = new RegExp(`^\\s*(?:${DASH}|to)\\s*`);
 const PACKAGE_RE =
   /^(?:pkgs?|pkts?|pack(?:age|et)?s?|pouch(?:es)?|envelopes?|sachets?|sticks?|bars?|blocks?|squares?|cans?|tins?|jars?|bottles?|box(?:es)?|bags?|cartons?|containers?|tubs?|tubes?)\b/i;
 
-const UNIT_WORD_RE = /^([a-zA-Z]+\.?)(?=\s|$)/;
+/** One word, or two for "fl oz", "fl. oz." and "fluid ounces". */
+const UNIT_WORD_RE = /^(fl(?:uid|\.)?\s*(?=oz|ounce))?([a-z]+)\.?(?=\s|$)/i;
 
 /** What comes between the parts of "1 cup plus 2 tablespoons". */
 const PLUS_RE = /^\(?(?:plus\b|and\b|[+&])\s*/i;
@@ -214,7 +230,7 @@ export function leadingNumber(text: string): LeadingNumber | null {
 /** The unit some text opens with, if it is one this app has, and what follows it. */
 function leadingUnit(text: string): { readonly unit: Unit | undefined; readonly rest: string } {
   const match = UNIT_WORD_RE.exec(text);
-  const word = match?.[1]?.replace(/\.$/, "").toLowerCase() ?? "";
+  const word = `${match?.[1] === undefined ? "" : "fl "}${match?.[2] ?? ""}`.toLowerCase();
   // Own properties only, for the reason `isUnitKey` gives: `UNIT_WORDS[word]`
   // answers "constructor" off `Object.prototype` and hands back a function
   // where a `Unit` was promised. The word survives lowercasing, the line comes

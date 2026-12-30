@@ -50,6 +50,15 @@ describe("unitKeyOf", () => {
 });
 
 describe("convert", () => {
+  it.each([
+    [4, "quart"],
+    [8, "pint"],
+    [16, "cup"],
+    [128, "floz"],
+  ] as const)("takes a gallon to be %d × %s", (amount, key) => {
+    expect(convert(1, UNITS.gallon, UNITS[key])).toBeCloseTo(amount, 10);
+  });
+
   it("converts across dimensions when a density is available", () => {
     expect(convert(1, UNITS.cup, UNITS.g, 0.85)).toBeCloseTo(201.1, 1);
   });
