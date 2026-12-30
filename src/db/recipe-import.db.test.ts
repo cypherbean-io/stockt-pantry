@@ -219,6 +219,55 @@ describe("saving a reviewed import", () => {
     expect(await catalogNames()).toEqual(["Flour", "granulated sugar", "large eggs"]);
   });
 
+  async function draftListing(...recipeIngredient: string[]): Promise<ImportDraft> {
+    const result = await importRecipeFromUrl(
+      scope,
+      "https://example.com/pie",
+      serving(page({ ...COOKIES, recipeIngredient })),
+    );
+    if (!result.ok) throw new Error(`import failed: ${result.message}`);
+    return result.draft;
+  }
+
+  it("saves a page that lists an ingredient twice as one line with the total", async () => {
+    const draft = await draftListing("200 g butter", "300 g flour", "50 g butter");
+
+    const parsed = parseRecipeForm(confirmed(draft));
+    if (!parsed.ok) throw new Error(`the draft cannot be saved: ${JSON.stringify(parsed)}`);
+    const saved = await saveRecipeDraft(scope, parsed.value);
+    if (!saved.ok) throw new Error("the confirmed draft did not save");
+
+    const stored = await findRecipeWithLines(scope, saved.id);
+    expect(
+      stored?.lines.map(({ line, ingredient }) => [ingredient.name, line.quantity, line.unitId]).sort(),
+    ).toEqual([
+      ["Flour", 300, "g"],
+      ["butter", 250, "g"],
+    ]);
+  });
+
+  it("saves a page that lists a kind of something the household has above the thing itself", async () => {
+    // Alpha has "Flour". The save compares names without case, so taking it for
+    // the first line would leave the second as "flour" and refuse the two.
+    const draft = await draftListing("50 g rye flour", "300 g flour");
+
+    const parsed = parseRecipeForm(confirmed(draft));
+    if (!parsed.ok) throw new Error(`the draft cannot be saved: ${JSON.stringify(parsed)}`);
+    expect((await saveRecipeDraft(scope, parsed.value)).ok).toBe(true);
+    expect(await catalogNames()).toEqual(["Flour", "rye flour"]);
+  });
+
+  it("refuses an ingredient the review left on two lines", async () => {
+    // Weights and volumes do not add up without a density, so the total is the
+    // user's to give. Until they do, neither amount may be dropped for them.
+    const parsed = parseRecipeForm(confirmed(await draftListing("200 g butter", "2 tbsp butter")));
+
+    expect(parsed).toMatchObject({
+      ok: false,
+      fieldErrors: { "line-1": expect.stringMatching(/already on the list/) },
+    });
+  });
+
   it("keeps no source URL on a recipe that was typed in rather than imported", async () => {
     const data = confirmed(await importDraft());
     data.delete("sourceUrl");

@@ -15,7 +15,7 @@ import {
 } from "@/app/_components/ui/field";
 import { Section } from "@/app/_components/ui/section";
 import { UNITS } from "@/lib/matching/units";
-import type { ImportDraft } from "@/lib/recipes/import-draft";
+import type { ImportDraft, ReviewLine } from "@/lib/recipes/import-draft";
 import { MAX_SERVINGS, type RecipeFormValues } from "@/lib/recipes/form";
 
 /**
@@ -37,10 +37,11 @@ import { MAX_SERVINGS, type RecipeFormValues } from "@/lib/recipes/form";
  *
  * The inputs are controlled rather than uncontrolled: React resets a form after
  * its action runs, and a validation error that emptied a half-written recipe
- * would be worse than the error. That also means the seed from `initial` or
- * `editing` is read once, at mount — the import page gives this component a
- * `key` per import so a second one starts over rather than merging into the
- * first.
+ * would be worse than the error. Controlled is enough for a text input and not
+ * for a `<select>`, so the form cancels that reset as well — see `onReset`. That
+ * also means the seed from `initial` or `editing` is read once, at mount — the
+ * import page gives this component a `key` per import so a second one starts
+ * over rather than merging into the first.
  */
 
 const UNIT_OPTIONS = Object.entries(UNITS).map(([id, unit]) => ({ id, label: unit.name }));
@@ -53,13 +54,26 @@ type Row = {
   readonly quantity: string;
   readonly unitId: string;
   readonly density: string;
-  /** Import only: the page's own text for this line, and how well it parsed. */
+  /** Import only: the page's own text for this line, and what to check on it. */
   readonly raw?: string;
-  readonly needsChecking?: boolean;
+  readonly warning?: string;
 };
 
 function blankRow(key: number): Row {
   return { key, name: "", quantity: "", unitId: "g", density: "" };
+}
+
+/** What to ask about a parsed line before it is saved, or nothing if it read cleanly. */
+function warningFor({ repeated, confidence }: ReviewLine): string | undefined {
+  if (repeated === "added") {
+    return "The page lists this more than once, so the amounts are added together. Check the total.";
+  }
+  if (repeated === "kept") {
+    return "This ingredient is already listed above, and the two amounts can't be added together. Put the total on one line and remove the other.";
+  }
+  return confidence === "high"
+    ? undefined
+    : "This line did not read cleanly — check the quantity and unit.";
 }
 
 /**
@@ -78,7 +92,7 @@ function draftRows(draft: ImportDraft): readonly Row[] {
     unitId: line.unitId,
     density: "",
     raw: line.raw,
-    needsChecking: line.confidence !== "high",
+    warning: warningFor(line),
   }));
 }
 
@@ -152,7 +166,15 @@ export function RecipeForm({
   const errorFor = (field: string) => state?.fieldErrors?.[field];
 
   return (
-    <form action={action} className="flex flex-col gap-6">
+    <form
+      action={action}
+      // A reset puts a controlled <select> back on its default option without
+      // telling React (facebook/react#30580), so a save that was refused came
+      // back with the units changed, and saving again stored them. Every value
+      // here is already in state, so there is nothing for a reset to do.
+      onReset={(event) => event.preventDefault()}
+      className="flex flex-col gap-6"
+    >
       <FormMessage message={state?.message} />
 
       {/* The page an import came from, so the saved recipe records it
@@ -335,10 +357,10 @@ export function RecipeForm({
                       From the page: <q>{row.raw}</q>
                     </p>
                   )}
-                  {row.needsChecking === true && (
+                  {row.warning !== undefined && (
                     <p role="alert" className={WARNING}>
                       <HalfCircleIcon className="mt-1 shrink-0" />
-                      <span>This line did not read cleanly — check the quantity and unit.</span>
+                      <span>{row.warning}</span>
                     </p>
                   )}
                   <FieldError id={`line-${index}`} error={errorFor(`line-${index}`)} />

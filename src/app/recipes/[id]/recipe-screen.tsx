@@ -37,6 +37,8 @@ export function RecipeScreen({
   readonly result: MatchResult;
 }): ReactElement {
   const toBuy = shoppingList(result);
+  const needsDensity = result.lines.some((line) => line.needs === "density");
+  const needsUnit = result.lines.some((line) => line.needs === "unit");
 
   return (
     <>
@@ -95,13 +97,20 @@ export function RecipeScreen({
 
           <p className="mb-4 text-ink">
             <strong className="font-semibold">{result.makeable ? "Makeable" : "Not makeable"}</strong>
-            {!result.makeable && result.lines.some((line) => line.status === "unresolved") && (
+            {needsDensity && (
               <span className="text-ink-muted">
                 {" "}
                 — at least one ingredient cannot be checked without a density.
               </span>
             )}
           </p>
+          {needsUnit && (
+            <p className="mb-4 max-w-prose text-sm text-ink-muted">
+              An ingredient counted in one place and weighed or measured in the other cannot be
+              compared. Change its unit in the recipe or on the pantry shelf so that both are the
+              same kind.
+            </p>
+          )}
 
           {/* The whole recipe at a glance; the table below itemises it. */}
           <IngredientMeter lines={result.lines} className="mb-4" />

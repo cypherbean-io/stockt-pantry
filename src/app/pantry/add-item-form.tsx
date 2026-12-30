@@ -26,19 +26,36 @@ import { AmountFields, DensityField } from "./fields";
  * Two columns from `sm` up: the ingredient on a row of its own, then the new
  * entry's name beside its density, then the amount beside its unit — each
  * pair is one question, so it reads as one line.
+ *
+ * The form opens on a new ingredient, never on an entry from the list. Saving
+ * replaces the amount of whatever is chosen, so opening on the first entry
+ * meant an amount typed straight away overwrote it. Nothing is lost by it:
+ * naming something already in the catalog finds that entry.
  */
 
 export type CatalogOption = { readonly id: string; readonly name: string };
 
 export function AddPantryItemForm({ catalog }: { catalog: readonly CatalogOption[] }) {
   const [state, action, pending] = useActionState(addPantryItemAction, undefined);
-  const [choice, setChoice] = useState<string>(catalog[0]?.id ?? NEW_INGREDIENT);
+  const [choice, setChoice] = useState<string>(NEW_INGREDIENT);
 
   const creating = choice === NEW_INGREDIENT;
   const fieldErrors = state?.fieldErrors;
 
   return (
-    <form action={action} className="flex flex-col gap-4">
+    <form
+      action={action}
+      // React resets a form after every answer, refusals included, and a reset
+      // moves a controlled <select> without telling React: the list then shows,
+      // and submits, an entry nobody chose (facebook/react#30580). So a refused
+      // entry is left as it was typed, and a saved one clears with `choice`
+      // following the list back to where it starts.
+      onReset={(event) => {
+        if (state !== undefined) event.preventDefault();
+        else setChoice(NEW_INGREDIENT);
+      }}
+      className="flex flex-col gap-4"
+    >
       <FormMessage state={state} />
 
       <div className="grid gap-4 sm:grid-cols-2">
@@ -52,12 +69,14 @@ export function AddPantryItemForm({ catalog }: { catalog: readonly CatalogOption
               className={controlClass}
               {...describedBy("ingredientId", { error: fieldErrors?.ingredientId })}
             >
+              {/* First, because on a page reached through a link the first
+                  option is what a reset goes back to. */}
+              <option value={NEW_INGREDIENT}>Add a new ingredient…</option>
               {catalog.map((entry) => (
                 <option key={entry.id} value={entry.id}>
                   {entry.name}
                 </option>
               ))}
-              <option value={NEW_INGREDIENT}>Add a new ingredient…</option>
             </select>
           </FieldShell>
         </div>

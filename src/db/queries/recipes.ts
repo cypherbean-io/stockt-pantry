@@ -65,11 +65,13 @@ export type RecipeWithLines = RecipeRow & {
 };
 
 export async function listRecipes(scope: HouseholdScope): Promise<RecipeRow[]> {
-  return getDb()
-    .select()
-    .from(recipe)
-    .where(ownedBy(scope, recipe))
-    .orderBy(asc(recipe.name));
+  return guarded(LABEL, () =>
+    getDb()
+      .select()
+      .from(recipe)
+      .where(ownedBy(scope, recipe))
+      .orderBy(asc(recipe.name)),
+  );
 }
 
 export async function findRecipeById(

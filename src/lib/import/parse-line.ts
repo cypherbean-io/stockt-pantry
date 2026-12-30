@@ -1,5 +1,5 @@
 import type { Unit } from "@/lib/matching/units";
-import { UNITS } from "@/lib/matching/units";
+import { UNITS, convert } from "@/lib/matching/units";
 
 /**
  * Best-effort parse of one `recipeIngredient` string into (quantity, unit,
@@ -85,7 +85,8 @@ const VULGAR_FRACTIONS: Readonly<Record<string, number>> = {
 };
 
 const NUMBER = String.raw`\d+(?:\.\d+)?`;
-const ASCII_FRACTION = String.raw`\d+\s*/\s*\d+`;
+/** U+2044 is the fraction slash, which is what `&frasl;` stands for. */
+const ASCII_FRACTION = String.raw`\d+\s*[/\u2044]\s*\d+`;
 const VULGAR = "[\\u00bc-\\u00be\\u2150-\\u215e]";
 
 /**
@@ -99,6 +100,9 @@ const QUANTITY_RE = new RegExp(
 
 const UNIT_WORD_RE = /^([a-zA-Z]+\.?)(?=\s|$)/;
 
+/** What comes between the parts of "1 cup plus 2 tablespoons". */
+const PLUS_RE = /^\(?(?:plus\b|and\b|[+&])\s*/i;
+
 function numericValue(token: string): number | null {
   const compact = token.trim();
 
@@ -109,7 +113,9 @@ function numericValue(token: string): number | null {
     return fraction === undefined ? null : whole + fraction;
   }
 
-  const mixedMatch = compact.match(new RegExp(`^(?:(${NUMBER})\\s+)?(\\d+)\\s*/\\s*(\\d+)$`));
+  const mixedMatch = compact.match(
+    new RegExp(`^(?:(${NUMBER})\\s+)?(\\d+)\\s*[/\\u2044]\\s*(\\d+)$`),
+  );
   if (mixedMatch !== null) {
     const whole = mixedMatch[1] === undefined ? 0 : Number(mixedMatch[1]);
     const numerator = Number(mixedMatch[2]);
@@ -122,41 +128,70 @@ function numericValue(token: string): number | null {
   return Number.isFinite(value) ? value : null;
 }
 
-export function parseIngredientLine(raw: string): ParsedIngredientLine {
-  const trimmed = raw.trim();
+export type LeadingNumber = {
+  /** The lower end of a range such as "2-3". */
+  readonly value: number;
+  readonly isRange: boolean;
+  readonly rest: string;
+};
 
-  const quantityMatch = QUANTITY_RE.exec(trimmed);
-  if (quantityMatch === null) {
-    // "a pinch of salt" — nothing to scale, so the user has to say what it means.
-    return { raw, quantity: null, unit: null, name: trimmed, confidence: "low" };
-  }
+/** The number some text opens with, and what follows it. */
+export function leadingNumber(text: string): LeadingNumber | null {
+  const match = QUANTITY_RE.exec(text);
+  if (match === null) return null;
 
-  const quantity = numericValue(quantityMatch[1] ?? "");
-  if (quantity === null) {
-    return { raw, quantity: null, unit: null, name: trimmed, confidence: "low" };
-  }
+  const value = numericValue(match[1] ?? "");
+  if (value === null) return null;
 
-  const isRange = quantityMatch[2] !== undefined;
-  let rest = trimmed.slice(quantityMatch[0].length).trimStart();
+  return { value, isRange: match[2] !== undefined, rest: text.slice(match[0].length).trimStart() };
+}
 
-  const unitMatch = UNIT_WORD_RE.exec(rest);
-  const unitWord = unitMatch?.[1]?.replace(/\.$/, "").toLowerCase() ?? "";
+/** The unit some text opens with, if it is one this app has, and what follows it. */
+function leadingUnit(text: string): { readonly unit: Unit | undefined; readonly rest: string } {
+  const match = UNIT_WORD_RE.exec(text);
+  const word = match?.[1]?.replace(/\.$/, "").toLowerCase() ?? "";
   // Own properties only, for the reason `isUnitKey` gives: `UNIT_WORDS[word]`
   // answers "constructor" off `Object.prototype` and hands back a function
   // where a `Unit` was promised. The word survives lowercasing, the line comes
   // off a page anyone can point this at, and the result would be a line marked
   // high-confidence with no unit — a silent default on the one screen SPEC.md
   // §5 requires an explicit confirmation from.
-  const unit = Object.hasOwn(UNIT_WORDS, unitWord) ? UNIT_WORDS[unitWord] : undefined;
+  const unit = Object.hasOwn(UNIT_WORDS, word) ? UNIT_WORDS[word] : undefined;
 
-  if (unit !== undefined) {
-    rest = rest.slice(unitMatch?.[0].length ?? 0).trimStart();
+  return { unit, rest: unit === undefined ? text : text.slice(match?.[0].length).trimStart() };
+}
+
+export function parseIngredientLine(raw: string): ParsedIngredientLine {
+  const trimmed = raw.trim();
+
+  const first = leadingNumber(trimmed);
+  if (first === null) {
+    // "a pinch of salt" — nothing to scale, so the user has to say what it means.
+    return { raw, quantity: null, unit: null, name: trimmed, confidence: "low" };
   }
 
-  // "1 cup of milk" — the filler word is not part of the ingredient name.
-  rest = rest.replace(/^of\s+/i, "");
+  const { unit, rest: afterUnit } = leadingUnit(first.rest);
+  let quantity = first.value;
+  let rest = afterUnit;
+  let confidence: LineConfidence = first.isRange ? "low" : unit !== undefined ? "high" : "medium";
 
-  const confidence: LineConfidence = isRange ? "low" : unit !== undefined ? "high" : "medium";
+  // "1 cup plus 2 tablespoons flour" is one amount in two parts, and reading
+  // only the first would drop the second without a word. Added up or not, the
+  // line is one to check: the total is a number the page never printed.
+  for (let plus = PLUS_RE.exec(rest); plus !== null; plus = PLUS_RE.exec(rest)) {
+    confidence = "low";
+
+    const next = leadingNumber(rest.slice(plus[0].length));
+    const part = next === null ? undefined : leadingUnit(next.rest);
+    if (next === null || part?.unit === undefined || unit === undefined) break;
+
+    // Null between a weight and a volume, which only a density could add.
+    const more = convert(next.value, part.unit, unit);
+    if (more === null) break;
+
+    quantity += more;
+    rest = part.rest;
+  }
 
   return {
     raw,
@@ -164,7 +199,8 @@ export function parseIngredientLine(raw: string): ParsedIngredientLine {
     // No unit word means a count of whole items ("3 large eggs"), which is an
     // inference — hence "medium" above, never "high".
     unit: unit ?? UNITS.count,
-    name: rest.trim(),
+    // "1 cup of milk" — the filler word is not part of the ingredient name.
+    name: rest.replace(/^of\s+/i, "").trim(),
     confidence,
   };
 }

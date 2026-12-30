@@ -100,6 +100,38 @@ describe("stocking an item under a name already in the catalog", () => {
     expect((await listIngredients(scopeA)).map((row) => row.name)).toEqual(["Flour"]);
   });
 
+  it("reuses the existing entry, and its spelling, whatever case the name is typed in", async () => {
+    await stockPantryItem(scopeA, newEntry({ ingredientName: "FLOUR", quantity: "1", unitId: "kg" }));
+
+    const rows = await listPantryWithIngredients(scopeA);
+    expect(rows.map((row) => [row.ingredient.name, row.item.quantity, row.item.unitId])).toEqual([
+      ["Flour", 1, "kg"],
+    ]);
+  });
+
+  it("reuses the existing entry when the name is typed with an extra space", async () => {
+    await stockPantryItem(scopeA, newEntry({ ingredientName: "Caster sugar" }));
+    await stockPantryItem(scopeA, newEntry({ ingredientName: "Caster  sugar" }));
+
+    expect((await listIngredients(scopeA)).map((row) => row.name)).toEqual([
+      "Caster sugar",
+      "Flour",
+    ]);
+  });
+
+  it("settles on one entry when a name is added twice at once in different cases", async () => {
+    await Promise.all([
+      stockPantryItem(scopeA, newEntry({ ingredientName: "Basil" })),
+      stockPantryItem(scopeA, newEntry({ ingredientName: "basil" })),
+    ]);
+
+    // Either spelling may win the race; there is only ever one of them.
+    expect((await listIngredients(scopeA)).map((row) => row.name.toLowerCase())).toEqual([
+      "basil",
+      "flour",
+    ]);
+  });
+
   it("does not overwrite the existing entry's density", async () => {
     // Changing a density is its own action (`setPantryIngredientDensity`,
     // below). Typing a name already in the catalog must not quietly do it too.

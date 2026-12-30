@@ -96,6 +96,17 @@ describe("parsePantryEntry, choosing the ingredient", () => {
     expect(parsed.ok && parsed.value.ingredient).toEqual({ kind: "new", name: "Rolled oats" });
   });
 
+  it.each([
+    ["two spaces", "Rolled  oats"],
+    ["a non-breaking space, as copied off a web page", "Rolled\u00a0oats"],
+    ["a tab, as copied out of a spreadsheet", "Rolled\toats"],
+  ])("reads %s inside a name as one space", (_label, typed) => {
+    // They look the same on screen, so they have to be the same ingredient.
+    const parsed = parsePantryEntry(newEntry({ ingredientName: typed }));
+
+    expect(parsed.ok && parsed.value.ingredient).toEqual({ kind: "new", name: "Rolled oats" });
+  });
+
   it("rejects a name carrying a NUL, which Postgres cannot store in a text column", () => {
     // SQLSTATE 22021 rejects the whole statement, so this would escape as a 500
     // from a form rather than as a field error.
@@ -163,6 +174,29 @@ describe("parsePantryEntry, the optional density", () => {
     const parsed = parsePantryEntry(newEntry({ densityGPerMl: "NaN" }));
 
     expect(parsed).toEqual({ ok: false, errors: { densityGPerMl: expect.any(String) } });
+  });
+
+  it.each([
+    // Flour is 530 kg/m³, which is how most tables print it.
+    ["530, a density in kg/m³", "530"],
+    ["0.00053, one with the decimal point slipped", "0.00053"],
+    ["heavier than any substance", "25.1"],
+    ["lighter than any substance", "0.0009"],
+  ])("rejects a density of %s", (_label, densityGPerMl) => {
+    // Stored, it would turn every weight against a volume into a confident
+    // wrong answer: 530 calls a teaspoon of flour enough for five pounds of it.
+    const errors = { densityGPerMl: expect.stringMatching(/between 0\.001 and 25/) };
+
+    expect(parsePantryEntry(newEntry({ densityGPerMl }))).toEqual({ ok: false, errors });
+    expect(parseDensityUpdate({ ingredientId: EXISTING_ID, densityGPerMl })).toEqual({
+      ok: false,
+      errors,
+    });
+  });
+
+  it.each(["0.001", "25"])("accepts a density of %s, at the edge of what is real", (densityGPerMl) => {
+    expect(parsePantryEntry(newEntry({ densityGPerMl })).ok).toBe(true);
+    expect(parseDensityUpdate({ ingredientId: EXISTING_ID, densityGPerMl }).ok).toBe(true);
   });
 
   it("ignores a density submitted against an existing catalog entry", () => {

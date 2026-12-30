@@ -1,14 +1,17 @@
+import { oneLine, textLines } from "./plain-text";
+
 /**
  * Extract a `schema.org/Recipe` from a fetched page (SPEC.md §3 step 2).
  *
  * JSON-LD only. A page without a Recipe block is an explicit failure — there is
  * deliberately no HTML-scraping fallback in v1 (SPEC.md §3, Alternatives
- * rejected), so nothing here guesses at markup.
+ * rejected), so nothing here guesses at markup. Text *inside* the block may
+ * still carry some, which `plain-text.ts` takes out.
  */
 
 export type ParsedRecipe = {
   readonly name: string;
-  /** Raw `recipeIngredient` strings; parsing them is `parse-line.ts`'s job. */
+  /** The `recipeIngredient` strings as text; parsing them is `parse-line.ts`'s job. */
   readonly ingredientLines: readonly string[];
   readonly steps: readonly string[];
   readonly recipeYield: string | null;
@@ -169,25 +172,15 @@ function isRecipeNode(node: Record<string, unknown>): boolean {
 }
 
 /** Depth-first walk; recipes turn up nested under @graph, mainEntity, and friends. */
-function findRecipeNode(value: unknown, depth = 0): Record<string, unknown> | null {
-  if (depth > MAX_DEPTH) return null;
+function* recipeNodes(value: unknown, depth = 0): Generator<Record<string, unknown>> {
+  if (depth > MAX_DEPTH) return;
 
   if (Array.isArray(value)) {
-    for (const entry of value) {
-      const found = findRecipeNode(entry, depth + 1);
-      if (found !== null) return found;
-    }
-    return null;
+    for (const entry of value) yield* recipeNodes(entry, depth + 1);
+  } else if (isRecord(value)) {
+    if (isRecipeNode(value)) yield value;
+    for (const child of Object.values(value)) yield* recipeNodes(child, depth + 1);
   }
-
-  if (!isRecord(value)) return null;
-  if (isRecipeNode(value)) return value;
-
-  for (const child of Object.values(value)) {
-    const found = findRecipeNode(child, depth + 1);
-    if (found !== null) return found;
-  }
-  return null;
 }
 
 function toStringList(value: unknown): readonly string[] {
@@ -195,19 +188,14 @@ function toStringList(value: unknown): readonly string[] {
 
   return entries
     .filter((entry): entry is string => typeof entry === "string")
-    .map((entry) => entry.trim())
+    .map((entry) => oneLine(entry))
     .filter((entry) => entry !== "");
 }
 
 function toSteps(value: unknown, depth = 0): readonly string[] {
   if (depth > MAX_DEPTH) return [];
 
-  if (typeof value === "string") {
-    return value
-      .split("\n")
-      .map((line) => line.trim())
-      .filter((line) => line !== "");
-  }
+  if (typeof value === "string") return textLines(value);
 
   if (Array.isArray(value)) {
     return value.flatMap((entry) => toSteps(entry, depth + 1));
@@ -217,8 +205,10 @@ function toSteps(value: unknown, depth = 0): readonly string[] {
     // A HowToSection groups its steps; flatten it into the ordered step list.
     if (value.itemListElement !== undefined) return toSteps(value.itemListElement, depth + 1);
 
+    // Split like any other text, because the review form holds one step per
+    // line: a step with a break inside it would be saved as two regardless.
     const text = value.text ?? value.name;
-    return typeof text === "string" && text.trim() !== "" ? [text.trim()] : [];
+    return typeof text === "string" ? textLines(text) : [];
   }
 
   return [];
@@ -227,7 +217,7 @@ function toSteps(value: unknown, depth = 0): readonly string[] {
 function toYield(value: unknown): string | null {
   const first = Array.isArray(value) ? value[0] : value;
 
-  if (typeof first === "string" && first.trim() !== "") return first.trim();
+  if (typeof first === "string") return oneLine(first) || null;
   if (typeof first === "number" && Number.isFinite(first)) return String(first);
   return null;
 }
@@ -236,41 +226,45 @@ export function extractRecipe(html: string): ExtractResult {
   const blocks = ldJsonBlocks(html);
   if (blocks.length === 0) return { ok: false, failure: { reason: "no-jsonld" } };
 
+  let reason: JsonLdFailure["reason"] = "no-recipe";
+
   for (const block of blocks) {
     // An unparseable block is skipped, not fatal — pages often carry several.
-    const node = findRecipeNode(parseBlock(block));
-    if (node === null) continue;
+    for (const node of recipeNodes(parseBlock(block))) {
+      const ingredientLines = toStringList(node.recipeIngredient);
+      if (ingredientLines.length === 0) {
+        // Skipped too. A card for another recipe ("you may also like") is marked
+        // up as a Recipe with little but a name, and often comes first.
+        reason = "recipe-without-ingredients";
+        continue;
+      }
 
-    const ingredientLines = toStringList(node.recipeIngredient);
-    if (ingredientLines.length === 0) {
-      return { ok: false, failure: { reason: "recipe-without-ingredients" } };
+      const steps = toSteps(node.recipeInstructions);
+      const name = typeof node.name === "string" ? oneLine(node.name) : "";
+
+      // Fail loudly rather than truncating: a silently shortened ingredient list
+      // would be confirmed by the user as if it were the whole recipe.
+      if (
+        ingredientLines.length > MAX_INGREDIENT_LINES ||
+        steps.length > MAX_STEPS ||
+        name.length > MAX_NAME_LENGTH ||
+        ingredientLines.some((line) => line.length > MAX_LINE_LENGTH) ||
+        steps.some((step) => step.length > MAX_STEP_LENGTH)
+      ) {
+        return { ok: false, failure: { reason: "recipe-too-large" } };
+      }
+
+      return {
+        ok: true,
+        recipe: {
+          name,
+          ingredientLines,
+          steps,
+          recipeYield: toYield(node.recipeYield),
+        },
+      };
     }
-
-    const steps = toSteps(node.recipeInstructions);
-    const name = typeof node.name === "string" ? node.name.trim() : "";
-
-    // Fail loudly rather than truncating: a silently shortened ingredient list
-    // would be confirmed by the user as if it were the whole recipe.
-    if (
-      ingredientLines.length > MAX_INGREDIENT_LINES ||
-      steps.length > MAX_STEPS ||
-      name.length > MAX_NAME_LENGTH ||
-      ingredientLines.some((line) => line.length > MAX_LINE_LENGTH) ||
-      steps.some((step) => step.length > MAX_STEP_LENGTH)
-    ) {
-      return { ok: false, failure: { reason: "recipe-too-large" } };
-    }
-
-    return {
-      ok: true,
-      recipe: {
-        name,
-        ingredientLines,
-        steps,
-        recipeYield: toYield(node.recipeYield),
-      },
-    };
   }
 
-  return { ok: false, failure: { reason: "no-recipe" } };
+  return { ok: false, failure: { reason } };
 }

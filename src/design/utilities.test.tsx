@@ -60,6 +60,7 @@ const GALLERY = (
     {STATUSES.map((status) => (
       <StatusBadge key={status} status={status} />
     ))}
+    <StatusBadge status="incomparable" />
     {BUCKET_ORDER.map((bucket) => (
       <StatusBadge key={bucket} status={bucket} />
     ))}

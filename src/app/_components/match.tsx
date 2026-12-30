@@ -10,8 +10,9 @@ import { DataTable } from "./ui/data-table";
  *
  * The three not-makeable statuses are deliberately not collapsed into one
  * (SPEC.md §3 step 5): "missing" and "short" are fixed by buying something,
- * "unresolved" is fixed by knowing the ingredient's density. A user who cannot
- * tell them apart cannot tell which of those to go and do.
+ * "unresolved" is fixed by knowing the ingredient's density, or by giving one
+ * of the amounts in another unit where a density says nothing. A user who
+ * cannot tell them apart cannot tell which of those to go and do.
  *
  * The status wording moved to `ui/badge.tsx` with the component vocabulary
  * (SPEC.md §3.6) — that is what paints it, and a second copy of a
@@ -49,7 +50,12 @@ export function MatchTable({ result }: { result: MatchResult }) {
           header: "Have (in the recipe’s unit)",
           cell: (line) => (line.available === null ? "—" : round(line.available)),
         },
-        { header: "Status", cell: (line) => <StatusBadge status={line.status} /> },
+        {
+          header: "Status",
+          cell: (line) => (
+            <StatusBadge status={line.needs === "unit" ? "incomparable" : line.status} />
+          ),
+        },
       ]}
     />
   );

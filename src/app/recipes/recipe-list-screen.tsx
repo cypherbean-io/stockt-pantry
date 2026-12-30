@@ -10,7 +10,7 @@ import { PageHeader } from "@/app/_components/ui/page-header";
 import { PantryShelf } from "@/app/_components/ui/shelf";
 import type { Shelf } from "@/lib/matching/shelf";
 import { BUCKET_LABEL, groupByBucket, summarise } from "@/lib/matching/summary";
-import type { MatchResult } from "@/lib/matching/types";
+import type { MatchedLine, MatchResult } from "@/lib/matching/types";
 
 /**
  * What `/recipes` shows, given what `page.tsx` has already read and matched.
@@ -47,19 +47,42 @@ const EYEBROW = "font-mono text-xs font-medium uppercase tracking-wider text-ink
 
 const list = new Intl.ListFormat("en", { type: "conjunction" });
 
+/** The lines one fix would settle, and the way to where it is made. */
+function Unverified({
+  lines,
+  fix,
+}: {
+  readonly lines: readonly MatchedLine[];
+  readonly fix: string;
+}): ReactElement | null {
+  if (lines.length === 0) return null;
+
+  return (
+    <p className="text-sm text-ink">
+      <span className={EYEBROW}>Can&rsquo;t verify</span>{" "}
+      {list.format(lines.map((line) => line.ingredient.name))} —{" "}
+      <Link href="/pantry" className={TEXT_LINK}>
+        {fix}
+      </Link>
+    </p>
+  );
+}
+
 /**
  * One recipe as a card: name and servings, the meter, the counts — and, where
  * there is something to do about it, what. "Buy" names the missing and short
  * lines, because those are fixed at a shop. "Can't verify" names the lines
- * that need a density, because those are fixed on `/pantry`, so it links
- * there. Neither changes anything: the shopping list stays read-only (spec
- * 0001 §3) and the Copy button stays on the recipe page, next to the servings
- * it is scaled to.
+ * that need a density or a different unit, because those are fixed on
+ * `/pantry`, so it links there — one row for each, since a density asked for
+ * where it cannot help is a dead end. Neither changes anything: the shopping
+ * list stays read-only (spec 0001 §3) and the Copy button stays on the recipe
+ * page, next to the servings it is scaled to.
  */
 function RecipeCard({ entry }: { readonly entry: RecipeListEntry }): ReactElement {
   const { id, name, baseServings, result } = entry;
   const toBuy = result.lines.filter((line) => line.status === "missing" || line.status === "short");
-  const unverified = result.lines.filter((line) => line.status === "unresolved");
+  const needDensity = result.lines.filter((line) => line.needs === "density");
+  const needUnit = result.lines.filter((line) => line.needs === "unit");
 
   return (
     <li className="flex flex-col gap-3 rounded-card border border-border bg-surface-raised p-4">
@@ -85,15 +108,11 @@ function RecipeCard({ entry }: { readonly entry: RecipeListEntry }): ReactElemen
         </p>
       )}
 
-      {unverified.length > 0 && (
-        <p className="text-sm text-ink">
-          <span className={EYEBROW}>Can&rsquo;t verify</span>{" "}
-          {list.format(unverified.map((line) => line.ingredient.name))} —{" "}
-          <Link href="/pantry" className={TEXT_LINK}>
-            add a density
-          </Link>
-        </p>
-      )}
+      <Unverified lines={needDensity} fix="add a density" />
+      <Unverified
+        lines={needUnit}
+        fix={needUnit.length === 1 ? "change its unit" : "change their units"}
+      />
     </li>
   );
 }

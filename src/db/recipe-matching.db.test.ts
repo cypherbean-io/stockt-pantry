@@ -13,6 +13,7 @@ import { toPantry, toRecipe } from "@/lib/matching/from-storage";
 import { matchRecipe, shoppingList } from "@/lib/matching/match";
 import type { LineStatus, MatchResult } from "@/lib/matching/types";
 import type { UnitKey } from "@/lib/matching/units";
+import { saveRecipeDraft } from "@/lib/recipes/service";
 
 /**
  * "What can I make" against real rows.
@@ -110,6 +111,20 @@ describe("matching a stored recipe against a stored pantry", () => {
       "Chocolate chips": "short",
       "Vanilla extract": "unresolved",
     });
+  });
+
+  it("matches a line named in another case against what is on the shelf", async () => {
+    // "flour" in a recipe and "Flour" in the pantry are one thing. Held as two
+    // entries, the recipe reports it missing with 500 g in the cupboard.
+    const saved = await saveRecipeDraft(scope, {
+      name: "Flatbread",
+      baseServings: 2,
+      steps: [],
+      lines: [{ name: "flour", quantity: 300, unitId: "g" }],
+    });
+    if (!saved.ok) throw new Error(saved.message);
+
+    expect(statuses(await evaluate(saved.id))).toEqual({ Flour: "have" });
   });
 
   it("is not makeable while any line is unresolved, short or missing", async () => {

@@ -159,10 +159,21 @@ test("never leaves the end of a page underneath the tab bar", async ({ page }) =
   // (`SIGNED_IN_MAIN` in shell.tsx). Without that the last control on a page —
   // here the recipe page's Delete button — would be covered and untappable.
   await page.goto(`/recipes/${recipeId}`);
+  // The page streams in behind `loading.tsx`, and the end of the placeholder is
+  // nowhere near the end of the page.
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+
+  // The button is behind a disclosure. While that is closed, the last button is
+  // Copy, too far up for the bar to reach whatever the padding is. Opened by its
+  // attribute, because a tap on something covered waits instead of failing.
+  const main = page.getByRole("main");
+  await main.locator("details").evaluate((details) => details.setAttribute("open", ""));
+  await expect(main.getByRole("button").last()).toHaveText(/^Yes, delete /);
+
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
 
   const nav = await page.getByRole("navigation", { name: "Primary" }).boundingBox();
-  const last = await page.getByRole("main").getByRole("button").last().boundingBox();
+  const last = await main.getByRole("button").last().boundingBox();
   expect(nav).not.toBeNull();
   expect(last).not.toBeNull();
   if (nav === null || last === null) return;

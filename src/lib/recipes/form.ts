@@ -1,3 +1,4 @@
+import { DENSITY_ERROR, parseDensity, tidyIngredientName } from "@/lib/ingredient";
 import { isUnitKey, type UnitKey } from "@/lib/matching/units";
 
 /**
@@ -23,18 +24,6 @@ export const MAX_QUANTITY = 1_000_000;
 export const MAX_SERVINGS = 999;
 /** Past what browsers and proxies will carry, so nothing legitimate is this long. */
 export const MAX_URL_LENGTH = 2_048;
-
-/**
- * Density needs a *lower* bound, not just `> 0`.
- *
- * `convert` divides by it for mass->volume, so a density of `1e-300` — which
- * satisfies both `> 0` and the `x > 0 AND x < 'Infinity'` CHECK constraint —
- * turns a real pantry quantity into `Infinity`, and `Infinity >= required`
- * reports every recipe makeable. These bounds are physical: the lightest
- * aerogel is around 0.001 g/mL and osmium, the densest element, is 22.6.
- */
-export const MIN_DENSITY = 0.001;
-export const MAX_DENSITY = 25;
 
 /**
  * C0 controls and DEL, minus the tab.
@@ -165,17 +154,17 @@ function parseLine(
   errors: Record<string, string>,
 ): DraftLine | undefined {
   const key = `line-${index}`;
-  const trimmedName = name.trim();
+  const tidiedName = tidyIngredientName(name);
 
-  if (trimmedName === "") {
+  if (tidiedName === "") {
     errors[key] = "Give this ingredient a name.";
     return undefined;
   }
-  if (trimmedName.length > MAX_NAME_LENGTH) {
+  if (tidiedName.length > MAX_NAME_LENGTH) {
     errors[key] = `That ingredient name is too long (${MAX_NAME_LENGTH} characters at most).`;
     return undefined;
   }
-  if (CONTROL_CHARS.test(trimmedName)) {
+  if (CONTROL_CHARS.test(tidiedName)) {
     // Caught here rather than left to Postgres: the catalog rows for the other
     // lines commit in their own transactions before the recipe insert runs, so
     // a name the database refuses would leave those behind.
@@ -187,7 +176,7 @@ function parseLine(
   // `lower()` disagrees with JS on a few codepoints. The unique constraint on
   // (recipe_id, ingredient_id) is what actually enforces this; catching the
   // ordinary case here turns a SQLSTATE into something the form can point at.
-  const fingerprint = trimmedName.toLowerCase();
+  const fingerprint = tidiedName.toLowerCase();
   if (seen.has(fingerprint)) {
     errors[key] = "This ingredient is already on the list.";
     return undefined;
@@ -211,22 +200,18 @@ function parseLine(
   const trimmedDensity = density.trim();
   if (trimmedDensity === "") {
     seen.add(fingerprint);
-    return { name: trimmedName, quantity: parsedQuantity, unitId };
+    return { name: tidiedName, quantity: parsedQuantity, unitId };
   }
 
-  const parsedDensity = Number(trimmedDensity);
-  if (
-    !Number.isFinite(parsedDensity) ||
-    parsedDensity < MIN_DENSITY ||
-    parsedDensity > MAX_DENSITY
-  ) {
-    errors[key] = `Density must be between ${MIN_DENSITY} and ${MAX_DENSITY} g/mL, or left blank.`;
+  const parsedDensity = parseDensity(trimmedDensity);
+  if (parsedDensity === undefined) {
+    errors[key] = DENSITY_ERROR;
     return undefined;
   }
 
   seen.add(fingerprint);
   return {
-    name: trimmedName,
+    name: tidiedName,
     quantity: parsedQuantity,
     unitId,
     densityGPerMl: parsedDensity,

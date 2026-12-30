@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 
+import { MAX_DENSITY, MIN_DENSITY } from "@/lib/ingredient";
+
 import {
-  MAX_DENSITY,
   MAX_LINES,
   MAX_SERVINGS,
   MAX_URL_LENGTH,
-  MIN_DENSITY,
   parseRecipeForm,
   parseServings,
   recipeFormValues,
@@ -138,6 +138,22 @@ describe("parseRecipeForm", () => {
 
   it("rejects a blank ingredient name", () => {
     expect(errorFor(complete({ ingredientName: ["Flour", "  "] }), "line-1")).toMatch(/name/i);
+  });
+
+  it.each([
+    ["two spaces", "Brown  sugar"],
+    ["a non-breaking space, as copied off a web page", "Brown\u00a0sugar"],
+    ["a tab, as copied out of a spreadsheet", "Brown\tsugar"],
+  ])("reads %s inside an ingredient name as one space", (_label, typed) => {
+    const parsed = parseRecipeForm(complete({ ingredientName: ["Flour", typed] }));
+
+    expect(parsed.ok && parsed.value.lines[1]?.name).toBe("Brown sugar");
+  });
+
+  it("rejects a name listed twice with only its case and spacing changed", () => {
+    expect(
+      errorFor(complete({ ingredientName: ["Brown sugar", "brown  Sugar"] }), "line-1"),
+    ).toMatch(/already/i);
   });
 
   it.each([

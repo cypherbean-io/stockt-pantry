@@ -1,4 +1,5 @@
 import type { FieldErrors, Parsed } from "@/lib/forms";
+import { DENSITY_ERROR, parseDensity, tidyIngredientName } from "@/lib/ingredient";
 import { isUnitKey, type UnitKey } from "@/lib/matching/units";
 
 /**
@@ -77,26 +78,29 @@ function positiveNumber(value: unknown): number | undefined {
   return parsed;
 }
 
-function ingredientNameError(value: unknown): string | undefined {
-  if (typeof value !== "string") return "Name the ingredient.";
+function parseIngredientName(value: unknown): Parsed<string> {
+  const refuse = (message: string): Parsed<string> => ({
+    ok: false,
+    errors: { ingredientName: message },
+  });
 
-  const name = value.trim();
-  if (name === "") return "Name the ingredient.";
+  const name = typeof value === "string" ? tidyIngredientName(value) : "";
+  if (name === "") return refuse("Name the ingredient.");
   if (name.length > MAX_INGREDIENT_NAME_LENGTH) {
-    return `Use at most ${MAX_INGREDIENT_NAME_LENGTH} characters.`;
+    return refuse(`Use at most ${MAX_INGREDIENT_NAME_LENGTH} characters.`);
   }
   /**
-   * Control and format characters, which `trim()` misses in the middle of a
-   * string. U+0000 is the one that matters: Postgres cannot store a NUL in a
-   * `text` column and rejects the whole statement with SQLSTATE 22021, which
-   * would escape a form as a 500 rather than as a field error. The invisible
+   * Control and format characters, which tidying the spaces leaves alone.
+   * U+0000 is the one that matters: Postgres cannot store a NUL in a `text`
+   * column and rejects the whole statement with SQLSTATE 22021, which would
+   * escape a form as a 500 rather than as a field error. The invisible
    * formatting characters go with it — a catalog name that does not render as
    * what it is has no legitimate use.
    */
   if (/[\p{Cc}\p{Cf}]/u.test(name)) {
-    return "An ingredient name cannot contain control characters.";
+    return refuse("An ingredient name cannot contain control characters.");
   }
-  return undefined;
+  return { ok: true, value: name };
 }
 
 /**
@@ -107,13 +111,8 @@ function ingredientNameError(value: unknown): string | undefined {
 function parseOptionalDensity(value: unknown): Parsed<number | null> {
   if (isBlank(value)) return { ok: true, value: null };
 
-  const density = positiveNumber(value);
-  if (density === undefined) {
-    return {
-      ok: false,
-      errors: { densityGPerMl: "Enter a density in g/mL above zero, or leave it blank." },
-    };
-  }
+  const density = typeof value === "string" ? parseDensity(value) : undefined;
+  if (density === undefined) return { ok: false, errors: { densityGPerMl: DENSITY_ERROR } };
   return { ok: true, value: density };
 }
 
@@ -128,21 +127,21 @@ function parseOptionalDensity(value: unknown): Parsed<number | null> {
  */
 function parseIngredientChoice(input: PantryEntryInput): Parsed<IngredientChoice> {
   if (input.ingredientId === NEW_INGREDIENT) {
-    const errors: Record<string, string> = {};
-
-    const nameError = ingredientNameError(input.ingredientName);
-    if (nameError !== undefined) errors.ingredientName = nameError;
-
+    const name = parseIngredientName(input.ingredientName);
     const density = parseOptionalDensity(input.densityGPerMl);
-    if (!density.ok) Object.assign(errors, density.errors);
 
-    if (!density.ok || Object.keys(errors).length > 0) return { ok: false, errors };
+    if (!name.ok || !density.ok) {
+      return {
+        ok: false,
+        errors: { ...(name.ok ? {} : name.errors), ...(density.ok ? {} : density.errors) },
+      };
+    }
 
     return {
       ok: true,
       value: {
         kind: "new",
-        name: (input.ingredientName as string).trim(),
+        name: name.value,
         // Spread rather than an explicit `undefined`, so "no density given"
         // stays a missing property rather than a present one holding nothing.
         ...(density.value === null ? {} : { densityGPerMl: density.value }),

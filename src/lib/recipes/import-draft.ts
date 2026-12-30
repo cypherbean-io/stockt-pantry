@@ -1,6 +1,11 @@
 import type { ParsedRecipe } from "@/lib/import/jsonld";
-import { parseIngredientLine, type LineConfidence } from "@/lib/import/parse-line";
-import { unitKeyOf, type UnitKey } from "@/lib/matching/units";
+import {
+  leadingNumber,
+  parseIngredientLine,
+  type LineConfidence,
+  type ParsedIngredientLine,
+} from "@/lib/import/parse-line";
+import { convert, unitKeyOf, type UnitKey } from "@/lib/matching/units";
 
 import { MAX_LINES, MAX_SERVINGS, MAX_STEPS } from "./form";
 
@@ -33,7 +38,10 @@ export const DEFAULT_SERVINGS = 4;
 const QUANTITY_DECIMALS = 4;
 
 export type ReviewLine = {
-  /** The page's own text, kept verbatim so the screen can show what was read. */
+  /**
+   * The page's own text, kept verbatim so the screen can show what was read.
+   * Several lines joined by "+" when this one holds what they come to.
+   */
   readonly raw: string;
   readonly name: string;
   /** Empty when nothing could be read: the user has to supply it. */
@@ -43,6 +51,13 @@ export type ReviewLine = {
   readonly confidence: LineConfidence;
   /** True when `name` came from the household's catalog rather than the page. */
   readonly fromCatalog: boolean;
+  /**
+   * Set when the page lists this ingredient more than once: "added" on a line
+   * that holds the amounts together, "kept" on one whose amount does not add to
+   * the line above it. A recipe holds each ingredient once, so a kept line has
+   * to be settled by the user before the recipe can be saved.
+   */
+  readonly repeated?: "added" | "kept";
 };
 
 export type ImportDraft = {
@@ -78,6 +93,11 @@ function tokens(name: string): readonly string[] {
     .split(/[^\p{L}\p{N}]+/u)
     .filter((token) => token !== "")
     .map(normaliseToken);
+}
+
+/** The same for two spellings of one name: "Eggs" and "egg", "all purpose" and "All-purpose". */
+function nameKey(name: string): string {
+  return tokens(name).join(" ") || name.toLowerCase();
 }
 
 function isSubsetOf(inner: readonly string[], outer: ReadonlySet<string>): boolean {
@@ -193,28 +213,104 @@ export function suggestIngredient(
 }
 
 const YIELD_PREFIX =
-  /^(?:(?:makes|serves|serving|servings|yield|yields|about|approx\.?|approximately)\s+)+/i;
+  /^(?:(?:makes|serves|serving|servings|yield|yields|about|approx\.?|approximately)[\s:]+)+/i;
+
+/**
+ * What follows the number when it measures the food instead of counting
+ * helpings: "9x13 inch pan", "8-inch cake", "500 g", "2 cups", "1,5 litres".
+ *
+ * Its own list rather than `parse-line.ts`'s, because it is asking a different
+ * question. A quart is not a unit this app can store, but it is still not a
+ * number of people.
+ */
+const MEASURE =
+  /^-?\s*(?:(?:x|×|by)[\s-]*\d|["”″]|[.,]\d|(?:in(?:ch(?:es)?)?|cm|mm|g|gr|gram(?:me)?s?|kg|kilo(?:gram(?:me)?)?s?|ml|l|(?:milli)?lit(?:er|re)s?|oz|ounces?|lbs?|pounds?|c|cups?|tbsps?|tablespoons?|tsps?|teaspoons?|pints?|quarts?|gallons?)\b)/i;
+
+const DOZEN = /^doz(?:ens?)?\b/i;
 
 /**
  * A serving count out of `recipeYield`, or null if the page did not state one
  * this app can use.
  *
- * Only a *leading* number counts. "9x13 inch pan" has a number in it and does
- * not say how many people it feeds, and a silently wrong base-servings figure
- * would rescale every quantity on the recipe afterwards.
+ * Only a *leading* number counts, and only when it counts something. "9x13 inch
+ * pan" opens with one and does not say how many people it feeds, and a silently
+ * wrong base-servings figure would rescale every quantity on the recipe
+ * afterwards. Null puts this app's own guess on the form, marked as one.
  */
 export function servingsFromYield(recipeYield: string | null): number | null {
   if (recipeYield === null) return null;
 
-  const digits = /^(\d+)/.exec(recipeYield.trim().replace(YIELD_PREFIX, ""));
-  if (digits === null) return null;
+  const stated = leadingNumber(recipeYield.trim().replace(YIELD_PREFIX, ""));
+  if (stated === null || MEASURE.test(stated.rest)) return null;
 
-  const value = Number(digits[1]);
+  const servings = DOZEN.test(stated.rest) ? stated.value * 12 : stated.value;
   // Out of the form's range is not a serving count this app can hold, and
   // clamping it would be a number the page never claimed.
-  if (!Number.isInteger(value) || value < 1 || value > MAX_SERVINGS) return null;
+  if (!Number.isInteger(servings) || servings < 1 || servings > MAX_SERVINGS) return null;
 
-  return value;
+  return servings;
+}
+
+/** A line for the review screen, before it has a name from the catalog. */
+type ListedLine = ParsedIngredientLine & {
+  readonly key: string;
+  readonly repeated?: ReviewLine["repeated"];
+};
+
+/** Two lines for one ingredient as a single line, or undefined if the amounts do not add. */
+function together(first: ListedLine, second: ParsedIngredientLine): ListedLine | undefined {
+  // "Salt to taste" twice over: no amount to add, and none to lose.
+  if (first.quantity === null && second.quantity === null) return first;
+  if (first.quantity === null || first.unit === null) return undefined;
+  if (second.quantity === null || second.unit === null) return undefined;
+
+  // Null between a weight, a volume and a count: "200 g" and "2 tbsp" of butter.
+  const more = convert(second.quantity, second.unit, first.unit);
+  if (more === null) return undefined;
+
+  return {
+    ...first,
+    raw: `${first.raw} + ${second.raw}`,
+    quantity: first.quantity + more,
+    confidence: "low",
+    repeated: first.repeated ?? "added",
+  };
+}
+
+/**
+ * Puts a line on the list, with an earlier one for the same ingredient if there
+ * is one it adds to.
+ *
+ * A page that gives the dough and the filling as one list names the butter
+ * twice, and a recipe holds an ingredient once. Only the same words count as the
+ * same ingredient: "bread flour" and "all-purpose flour" are two to the page,
+ * whatever the household calls them.
+ *
+ * A line that adds to nothing keeps its amount and takes the earlier one's name.
+ * As "egg" and "eggs" the two would save as different ingredients, which is what
+ * the review screen has just said they are not.
+ */
+function addToList(listed: ListedLine[], line: ParsedIngredientLine): void {
+  const key = nameKey(line.name);
+  let first: ListedLine | undefined;
+
+  for (const [at, earlier] of listed.entries()) {
+    // Two lines with no name at all are not two mentions of one thing.
+    if (key === "" || earlier.key !== key) continue;
+
+    const sum = together(earlier, line);
+    if (sum !== undefined) {
+      listed[at] = sum;
+      return;
+    }
+    first ??= earlier;
+  }
+
+  listed.push(
+    first === undefined
+      ? { ...line, key }
+      : { ...line, key, name: first.name, confidence: "low", repeated: "kept" },
+  );
 }
 
 /** Trailing zeros stripped by the round-trip through Number: 0.5000 -> "0.5". */
@@ -244,29 +340,44 @@ export function buildImportDraft(
     };
   }
 
-  // One catalog entry cannot be the suggestion for two lines: the save rejects
-  // a recipe naming the same ingredient twice, and the second line's own text
-  // is the better starting point anyway ("bread flour" beside "Flour").
-  const taken = new Set<string>();
+  const listed: ListedLine[] = [];
+  for (const raw of recipe.ingredientLines) addToList(listed, parseIngredientLine(raw));
 
   // Once for the whole recipe, not once per line.
   const index = indexCatalog(catalog);
+  const suggested = listed.map((line) => ({
+    ...line,
+    suggestion: bestMatch(tokens(line.name), index),
+  }));
 
-  const lines = recipe.ingredientLines.map((raw): ReviewLine => {
-    const parsed = parseIngredientLine(raw);
-    const suggestion = bestMatch(tokens(parsed.name), index);
-    const fromCatalog = suggestion !== undefined && !taken.has(suggestion);
-    if (fromCatalog) taken.add(suggestion);
+  // One catalog entry cannot be the suggestion for two ingredients: the save
+  // rejects a recipe naming the same one twice, and the second line's own text
+  // is the better starting point anyway ("bread flour" beside "Flour").
+  //
+  // A line that says the entry's own name goes first, wherever it is on the
+  // page. If "brown sugar" took "Sugar" by being above it, "sugar" would be left
+  // with its own text, which is the same name to the save.
+  const holders = new Map<string, string>();
+  const exact = suggested.filter(
+    ({ suggestion, key }) => suggestion !== undefined && nameKey(suggestion) === key,
+  );
+  for (const { suggestion, key } of [...exact, ...suggested]) {
+    if (suggestion !== undefined && !holders.has(suggestion)) holders.set(suggestion, key);
+  }
+
+  const lines = suggested.map(({ suggestion, key, ...line }): ReviewLine => {
+    const fromCatalog = suggestion !== undefined && holders.get(suggestion) === key;
 
     return {
-      raw,
-      name: fromCatalog ? suggestion : parsed.name,
-      quantity: formatQuantity(parsed.quantity),
+      raw: line.raw,
+      name: fromCatalog ? suggestion : line.name,
+      quantity: formatQuantity(line.quantity),
       // `parse-line` returns the unit itself; the form field wants its id, and
       // a line with no unit gets none — the user picks one.
-      unitId: parsed.unit === null ? "" : (unitKeyOf(parsed.unit) ?? ""),
-      confidence: parsed.confidence,
+      unitId: line.unit === null ? "" : (unitKeyOf(line.unit) ?? ""),
+      confidence: line.confidence,
       fromCatalog,
+      ...(line.repeated !== undefined && { repeated: line.repeated }),
     };
   });
 

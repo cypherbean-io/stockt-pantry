@@ -86,6 +86,13 @@ const RICE_PUDDING: Recipe = {
   ingredients: [{ ingredient: RICE, quantity: { value: 200, unit: UNITS.g } }],
 };
 
+/** Tomatoes by the piece against grams held, which no density settles. */
+const TOMATO_SALAD: Recipe = {
+  name: "Tomato salad",
+  baseServings: 2,
+  ingredients: [{ ingredient: TOMATOES, quantity: { value: 3, unit: UNITS.count } }],
+};
+
 /** One of every line status at once. */
 const RESULT = matchRecipe(CHANA_MASALA, PANTRY);
 const NOTHING_LISTED = matchRecipe({ ...CHANA_MASALA, ingredients: [] }, PANTRY);
@@ -186,11 +193,31 @@ const SCREENS: ReadonlyArray<readonly [string, ReactElement]> = [
   ["/recipes, empty pantry", <RecipeListScreen key="empty-pantry" entries={ENTRIES} shelf={shelfFor([], ENTRIES.map((entry) => entry.result))} pantryCount={0} />],
   ["/recipes, no recipes", <RecipeListScreen key="no-recipes" entries={[]} shelf={NO_SHELF} pantryCount={0} />],
   ["/recipes, all ready", <RecipeListScreen key="all-ready" entries={[HUMMUS_ENTRY]} shelf={SHELF} pantryCount={PANTRY.length} />],
+  [
+    "/recipes, counted against weighed",
+    <RecipeListScreen
+      key="counted"
+      entries={[
+        { ...HUMMUS_ENTRY, name: TOMATO_SALAD.name, result: matchRecipe(TOMATO_SALAD, PANTRY) },
+      ]}
+      shelf={SHELF}
+      pantryCount={PANTRY.length}
+    />,
+  ],
   ["/recipes/new form", <RecipeForm key="new" catalog={CATALOG} />],
   ["/recipes/import form", <ImportFlow key="import" catalog={CATALOG} />],
   ["/recipes/import review", <RecipeForm key="review" catalog={CATALOG} initial={DRAFT} />],
   ["/recipes/[id]/edit form", <RecipeForm key="edit" catalog={CATALOG} editing={EDITING} />],
   ["/recipes/[id]", <RecipeScreen key="recipe" recipe={RECIPE} servings={4} result={RESULT} />],
+  [
+    "/recipes/[id], counted against weighed",
+    <RecipeScreen
+      key="counted"
+      recipe={{ ...RECIPE, name: TOMATO_SALAD.name }}
+      servings={2}
+      result={matchRecipe(TOMATO_SALAD, PANTRY)}
+    />,
+  ],
   [
     "/recipes/[id], nothing listed",
     <RecipeScreen
@@ -209,8 +236,7 @@ const SCREENS: ReadonlyArray<readonly [string, ReactElement]> = [
       catalog={CATALOG.map((name, index) => ({ id: `ingredient-${index}`, name }))}
     />,
   ],
-  // An empty catalog opens the add form on "new ingredient", which is the
-  // branch that draws the name and density fields.
+  // Nothing on the shelf and nothing in the catalog: what a new household sees.
   ["/pantry, empty", <PantryScreen key="empty" items={[]} shelf={NO_SHELF} catalog={[]} />],
   [
     "/household",
@@ -572,6 +598,14 @@ describe("/recipes, on the shelf", () => {
 
     expect(pudding).toMatch(/Can.t verify<\/span>[\s\S]*Basmati rice/);
     expect(pudding).toContain('href="/pantry"');
+    expect(pudding).toContain(">add a density</a>");
+  });
+
+  it("asks to change the unit instead where no density would settle it", () => {
+    const salad = markupOf("/recipes, counted against weighed");
+
+    expect(salad).toMatch(/Can.t verify<\/span>[\s\S]*Tomatoes[\s\S]*>change its unit<\/a>/);
+    expect(salad).not.toContain("density");
   });
 });
 
@@ -590,6 +624,19 @@ describe("/recipes/[id]", () => {
     expect(markupOf("/recipes/[id]")).toMatch(
       new RegExp(`class="[^"]*\\bbg-status-${tone}\\b[^"]*"><svg\\b`),
     );
+  });
+
+  it("says a density is what is missing when it is", () => {
+    // Millilitres of rice held against grams wanted.
+    expect(markupOf("/recipes/[id]")).toContain("cannot be checked without a density");
+    expect(markupOf("/recipes/[id]")).not.toContain("counted in one place");
+  });
+
+  it("asks for the same kind of unit, not a density, when a count meets a weight", () => {
+    const markup = markupOf("/recipes/[id], counted against weighed");
+
+    expect(markup).toContain("counted in one place");
+    expect(markup).not.toContain("density");
   });
 
   it("shows where an imported recipe came from as text, never as a link", () => {
@@ -687,9 +734,54 @@ describe("/recipes/[id]/edit", () => {
   );
 });
 
+describe("/recipes/import, the review", () => {
+  /** What the screen asks about a line the page's text came out as. */
+  function warningOn(line: Partial<ImportDraft["lines"][number]>): string | undefined {
+    const read = { raw: "200 g butter", name: "butter", quantity: "200", unitId: "g" } as const;
+    const markup = renderToStaticMarkup(
+      <RecipeForm
+        catalog={CATALOG}
+        initial={{ ...DRAFT, lines: [{ ...read, confidence: "high", fromCatalog: false, ...line }] }}
+      />,
+    );
+    return markup.match(/<p role="alert"[^>]*>.*?<span>(.*?)<\/span>/)?.[1];
+  }
+
+  it("asks nothing about a line that read cleanly", () => {
+    expect(warningOn({})).toBeUndefined();
+  });
+
+  it.each(["medium", "low"] as const)("asks for a look at a line read with %s confidence", (confidence) => {
+    expect(warningOn({ confidence })).toMatch(/did not read cleanly/);
+  });
+
+  it("asks for the total to be checked on a line it added up", () => {
+    expect(warningOn({ confidence: "low", repeated: "added" })).toMatch(
+      /lists this more than once.*added together.*Check the total/,
+    );
+  });
+
+  it("says what to do about a line it could not add to the one above", () => {
+    expect(warningOn({ confidence: "low", repeated: "kept" })).toMatch(
+      /already listed above.*Put the total on one line and remove the other/,
+    );
+  });
+});
+
 describe("/pantry", () => {
   const markup = markupOf("/pantry");
   const inputs = openingTags(markup, ["input"]);
+
+  it("opens the add form on a new ingredient, so an amount alone cannot replace the first one listed", () => {
+    const picker = /<select id="ingredientId"[\s\S]*?<\/select>/.exec(markup)?.[0] ?? "";
+    const chosen = openingTags(picker, ["option"]).filter((tag) => /\sselected=/.test(tag.attributes));
+
+    expect(chosen.map((tag) => attribute(tag, "value"))).toEqual(["new"]);
+    // The name is what the browser then refuses to send the form without.
+    expect(
+      inputs.find((tag) => attribute(tag, "name") === "ingredientName")?.attributes,
+    ).toMatch(/\srequired=/);
+  });
 
   it("puts what the household has on the shelf", () => {
     expect(markup).toContain('aria-label="On the shelf"');
@@ -713,8 +805,10 @@ describe("/pantry", () => {
   it("starts each row's density from the one its entry already has", () => {
     // Blank for an entry with none: blank is what clears it, so an empty field
     // has to mean "none" both ways.
+    // The add form's own density field is not a row's, so it is left out by id.
     const densities = inputs
       .filter((tag) => attribute(tag, "name") === "densityGPerMl")
+      .filter((tag) => attribute(tag, "id") !== "densityGPerMl")
       .map((tag) => [attribute(tag, "id"), attribute(tag, "value")]);
 
     expect(densities).toEqual(

@@ -14,6 +14,17 @@ import { convert } from "./units";
  * layer, not here (CLAUDE.md conventions).
  */
 
+/**
+ * How far under what a line asks for still counts as having it: 1.5%.
+ *
+ * Both sides are rounded further than an exact comparison allows. A third of a
+ * cup gets typed as 0.33, which is 1% under, and three servings of 0.1 kg come
+ * to 0.30000000000000004. Compared exactly, a household holding just what a
+ * recipe needs was told it was short, by "0 kg". This is wide enough for that
+ * and no wider than it has to be: 49 of 50 is still short.
+ */
+const ROUNDING_MARGIN = 0.015;
+
 function matchLine(
   line: RecipeIngredient,
   pantry: readonly PantryItem[],
@@ -46,10 +57,14 @@ function matchLine(
       available: null,
       status: "unresolved",
       shortfall: 0,
+      needs:
+        held.quantity.unit.dimension === "count" || required.unit.dimension === "count"
+          ? "unit"
+          : "density",
     };
   }
 
-  if (available >= required.value) {
+  if (available >= required.value * (1 - ROUNDING_MARGIN)) {
     return {
       ingredient: line.ingredient,
       required,

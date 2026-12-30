@@ -38,6 +38,19 @@ describe("round", () => {
   it("writes a whole number without a decimal point", () => {
     expect(round(240)).toBe("240");
   });
+
+  it.each([
+    [0.004, "0.004"],
+    [0.0051234, "0.0051"],
+    [1 / 12, "0.083"],
+  ])("keeps two digits of an amount as small as %s", (value, text) => {
+    // Two decimals would call the first of these 0.
+    expect(round(value)).toBe(text);
+  });
+
+  it("writes nothing at all as 0", () => {
+    expect(round(0)).toBe("0");
+  });
 });
 
 describe("shoppingListText", () => {
@@ -75,6 +88,21 @@ describe("shoppingListText", () => {
     expect(textFor(CHANA_MASALA, 1).split("\n")[0]).toBe(
       "Chana masala — shopping list (1 serving)",
     );
+  });
+
+  it("never tells anyone to buy 0 of something", () => {
+    // 196 g against 0.2 kg: 4 g short, in the recipe's own kilograms.
+    const text = textFor(
+      {
+        name: "Loaf",
+        baseServings: 1,
+        ingredients: [{ ingredient: MILK, quantity: { value: 0.2, unit: UNITS.kg } }],
+      },
+      1,
+      [{ ingredient: MILK, quantity: { value: 196, unit: UNITS.g } }],
+    );
+
+    expect(text).toContain("- Milk: 0.004 kg");
   });
 
   it("rounds the amounts the way the page does", () => {
